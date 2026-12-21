@@ -139,6 +139,13 @@ router), and list the app shortcuts you want under `apps`. Then pair once: `POST
 and `POST /api/tv/pair/<PIN>` finishes. The pairing certificate is saved to `tv.json`, which is gitignored: anyone with
 it can control your TV.
 
+## Weather and calendar (optional)
+
+The `weather` section shows now and the next 5 days from [Open-Meteo](https://open-meteo.com) (free, no account).
+The `calendar` section shows the next 7 days of one calendar, read-only, from its secret iCal address. That address
+lets anyone read the calendar, which is why it lives only in gitignored `config.json`. Both are fetched by the server
+at most every 15 minutes.
+
 ## Security and privacy
 
 - The server listens on `127.0.0.1` only, and it refuses other host names and cross-site writes. There is no login:

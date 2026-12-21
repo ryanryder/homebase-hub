@@ -287,6 +287,26 @@ test('vacuum: reports status and runs commands, 404 when none is set up', async 
   }
 })
 
+test('weather and calendar: their data, 502 with the reason on failure, 404 when not set up', async () => {
+  const weather = { get: async () => ({ now: { temperature: 51 } }) }
+  const calendar = { get: async () => { throw new Error('Calendar answered 404') } }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-'))
+  const server = createApp(dir, [], undefined, { weather, calendar }).listen(0)
+  const bare = createApp(dir, []).listen(0)
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    assert.deepStrictEqual(await (await fetch(`${base}/api/weather`)).json(), { now: { temperature: 51 } })
+    const failed = await fetch(`${base}/api/calendar`)
+    assert.strictEqual(failed.status, 502)
+    assert.deepStrictEqual(await failed.json(), { error: 'Calendar answered 404' })
+    for (const what of ['weather', 'calendar']) assert.strictEqual((await fetch(`http://127.0.0.1:${bare.address().port}/api/${what}`)).status, 404)
+  } finally {
+    server.close()
+    bare.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('tv: status, pairing, buttons, apps and text; errors as 502; 404 when none is set up', async () => {
   const calls = []
   const tv = {

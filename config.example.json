@@ -11,5 +11,13 @@
   "tv": {
     "host": "optional: remove this whole tv section if you have no Google TV; else its IP from your router, e.g. 192.0.2.20",
     "apps": { "YouTube": "https://www.youtube.com", "Netflix": "https://www.netflix.com" }
+  },
+  "weather": {
+    "latitude": "optional: remove this whole weather section to hide the weather; else your latitude, e.g. 41.71",
+    "longitude": "your longitude, e.g. -72.21",
+    "units": "us for °F and mph; leave this line out for °C and km/h"
+  },
+  "calendar": {
+    "url": "optional: remove this whole calendar section to hide it; else the calendar's secret address in iCal format (Google Calendar: Settings, the calendar, Integrate calendar). Anyone with this address can read the calendar."
   }
 }

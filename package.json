@@ -16,6 +16,7 @@
     "dorita980": "^4.0.0",
     "express": "^5.3.0",
     "ffmpeg-for-homebridge": "^2.2.2",
+    "node-ical": "^0.27.7",
     "ring-client-api": "^15.0.0",
     "web-push": "^3.6.7"
   },
