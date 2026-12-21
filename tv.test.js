@@ -21,7 +21,6 @@ function fakeLibrary(log) {
         sendCode: (code) => code === '55E148',
         sendKey: (key) => log.push(['key', key]),
         sendAppLink: (link) => log.push(['app', link]),
-        sendText: (text) => log.push(['text', text]),
         getCertificate: () => ({ key: 'KEY', cert: 'CERT' }),
       })
       remotes.push(remote)
@@ -103,30 +102,26 @@ test('paired: connects at startup and sends a button only once the TV has settle
   }
 })
 
-test('apps and text go through once connected; a TV error does not crash the app', async () => {
+test('apps go through once connected; a TV error does not crash the app', async () => {
   const { tv, log, library, done } = setup({ paired: true })
   try {
     const remote = library.remotes[0]
     remote.emit('powered', false)
     remote.emit('error', new Error('Remote error'))
     await tv.app('YouTube')
-    await tv.type('bluey')
-    assert.deepStrictEqual(log.slice(-2), [['app', 'https://www.youtube.com'], ['text', 'bluey']])
+    assert.deepStrictEqual(log.at(-1), ['app', 'https://www.youtube.com'])
   } finally {
     done()
   }
 })
 
-test('refuses buttons, apps and text that are not allowed', async () => {
+test('refuses buttons and apps that are not allowed', async () => {
   const { tv, log, library, done } = setup({ paired: true })
   try {
     library.remotes[0].emit('powered', true)
     await assert.rejects(() => tv.key('format'), /not a TV button/)
     await assert.rejects(() => tv.app('toString'), /not a TV app/)
-    await assert.rejects(() => tv.type(''), /1 to 200/)
-    await assert.rejects(() => tv.type('x'.repeat(201)), /1 to 200/)
-    await assert.rejects(() => tv.type({}), /1 to 200/)
-    assert.ok(!log.some(([what]) => ['key', 'app', 'text'].includes(what)))
+    assert.ok(!log.some(([what]) => ['key', 'app'].includes(what)))
   } finally {
     done()
   }

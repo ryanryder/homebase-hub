@@ -10,7 +10,7 @@
   },
   "tv": {
     "host": "optional: remove this whole tv section if you have no Google TV; else its IP from your router, e.g. 192.0.2.20",
-    "apps": { "YouTube": "https://www.youtube.com", "Netflix": "https://www.netflix.com" }
+    "apps": { "YouTube": "https://www.youtube.com", "Netflix": "https://www.netflix.com/title" }
   },
   "weather": {
     "latitude": "optional: remove this whole weather section to hide the weather; else your latitude, e.g. 41.71",

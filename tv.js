@@ -18,7 +18,9 @@ const KEYS = {
 }
 
 // A Google TV over the Android TV Remote v2 protocol. One connection stays open, so presses feel instant; the TV allows
-// several remotes at once. `library` is @kud/androidtv-remote, passed in because it is an ES module and for tests.
+// several remotes at once. No typing: in testing (2026-12-21) the TV ignored text sent this way, in YouTube and in
+// Google TV search; search with the arrows on the TV's own keyboard instead. `library` is @kud/androidtv-remote,
+// passed in because it is an ES module and for tests.
 // certFile holds the pairing certificate: whoever has it can control the TV, so it is gitignored like the other secrets.
 function createTv({ host, apps = {} }, certFile, { createAndroidRemote, RemoteKeyCode }, { waitMs = 15000, settleMs = 1000 } = {}) {
   let remote
@@ -89,11 +91,6 @@ function createTv({ host, apps = {} }, certFile, { createAndroidRemote, RemoteKe
       if (!Object.hasOwn(apps, name)) throw new Error(`${name} is not a TV app`)
       await whenLive()
       remote.sendAppLink(apps[name])
-    },
-    type: async (text) => {
-      if (typeof text !== 'string' || !text || text.length > 200) throw new Error('Text must be 1 to 200 characters')
-      await whenLive()
-      remote.sendText(text)
     },
   }
 }

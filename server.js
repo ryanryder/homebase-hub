@@ -181,7 +181,6 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
   app.post('/api/tv/pair/:pin', tvRoute((req) => tv.sendPin(req.params.pin)))
   app.post('/api/tv/key/:key', tvRoute((req) => tv.key(req.params.key)))
   app.post('/api/tv/app/:name', tvRoute((req) => tv.app(req.params.name)))
-  app.post('/api/tv/text', tvRoute((req) => tv.type(req.body?.text)))
 
   app.post('/api/cameras/:camera/live', async (req, res) => {
     const session = req.camera.createSimpleWebRtcSession()
