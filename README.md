@@ -131,11 +131,19 @@ npx -p dorita980 get-roomba-password <robot ip>
 Put `blid`, `password` and `ip` in the `vacuum` section of `config.json`. The robot accepts one local connection at a
 time, so the app connects only for each request.
 
+## Google TV (optional)
+
+Works with Google TV and Android TV devices (tested on a Chromecast with Google TV HD) over the same local protocol the
+Google TV phone remote uses. Put the TV's IP in the `tv` section of `config.json` (give it a fixed address in your
+router), and list the app shortcuts you want under `apps`. Then pair once: `POST /api/tv/pair` makes the TV show a PIN,
+and `POST /api/tv/pair/<PIN>` finishes. The pairing certificate is saved to `tv.json`, which is gitignored: anyone with
+it can control your TV.
+
 ## Security and privacy
 
 - The server listens on `127.0.0.1` only, and it refuses other host names and cross-site writes. There is no login:
   anyone on your tailnet can open it, so use `tailscale serve`, never `tailscale funnel`.
-- Clips and secrets stay on your PC. `token.txt`, `config.json`, `push.json` and `clips/` are gitignored. Never
+- Clips and secrets stay on your PC. `token.txt`, `config.json`, `push.json`, `tv.json` and `clips/` are gitignored. Never
   commit them.
 
 ## Tests

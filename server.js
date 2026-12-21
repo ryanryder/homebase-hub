@@ -14,7 +14,7 @@ const UPLOAD_LIMIT = 1024 ** 3
 // Where a browser's push subscription may point: the real push services only, never an arbitrary URL.
 const PUSH_SERVICE = /^https:\/\/([\w-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|notify\.windows\.com)\//
 
-function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs = 3000, vacuum, analyze = analyzeClip, tune = tuneDetector } = {}) {
+function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs = 3000, vacuum, tv, analyze = analyzeClip, tune = tuneDetector } = {}) {
   const app = express()
   // Names this app answers to. Anything else (a rebound DNS name, a foreign Origin) is refused.
   const hosts = ['localhost', '127.0.0.1', host]
@@ -154,6 +154,23 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
       res.status(502).json({ error: e.message })
     }
   })
+
+  // TV remote: 404 when no TV is set up; the TV's refusals and timeouts come back as 502 with the reason.
+  const tvRoute = (fn) => async (req, res) => {
+    if (!tv) return res.sendStatus(404)
+    try {
+      await fn(req)
+      res.sendStatus(204)
+    } catch (e) {
+      res.status(502).json({ error: e.message })
+    }
+  }
+  app.get('/api/tv', (req, res) => (tv ? res.json(tv.status()) : res.sendStatus(404)))
+  app.post('/api/tv/pair', tvRoute(() => tv.pair()))
+  app.post('/api/tv/pair/:pin', tvRoute((req) => tv.sendPin(req.params.pin)))
+  app.post('/api/tv/key/:key', tvRoute((req) => tv.key(req.params.key)))
+  app.post('/api/tv/app/:name', tvRoute((req) => tv.app(req.params.name)))
+  app.post('/api/tv/text', tvRoute((req) => tv.type(req.body?.text)))
 
   app.post('/api/cameras/:camera/live', async (req, res) => {
     const session = req.camera.createSimpleWebRtcSession()

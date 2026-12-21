@@ -287,6 +287,37 @@ test('vacuum: reports status and runs commands, 404 when none is set up', async 
   }
 })
 
+test('tv: status, pairing, buttons, apps and text; errors as 502; 404 when none is set up', async () => {
+  const calls = []
+  const tv = {
+    status: () => ({ paired: true, connected: true, powered: true, apps: ['YouTube'] }),
+    pair: async () => calls.push(['pair']),
+    sendPin: async (pin) => calls.push(['pin', pin]),
+    key: async (name) => { if (name === 'format') throw new Error('format is not a TV button'); calls.push(['key', name]) },
+    app: async (name) => calls.push(['app', name]),
+    type: async (text) => calls.push(['text', text]),
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-'))
+  const server = createApp(dir, [], undefined, { tv }).listen(0)
+  const bare = createApp(dir, []).listen(0)
+  const base = `http://127.0.0.1:${server.address().port}`
+  const post = (url, body) => fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  try {
+    assert.deepStrictEqual(await (await fetch(`${base}/api/tv`)).json(), tv.status())
+    for (const url of ['/api/tv/pair', '/api/tv/pair/55E148', '/api/tv/key/home', '/api/tv/app/YouTube']) assert.strictEqual((await post(url)).status, 204)
+    assert.strictEqual((await post('/api/tv/text', { text: 'bluey' })).status, 204)
+    assert.deepStrictEqual(calls, [['pair'], ['pin', '55E148'], ['key', 'home'], ['app', 'YouTube'], ['text', 'bluey']])
+    const bad = await post('/api/tv/key/format')
+    assert.strictEqual(bad.status, 502)
+    assert.match((await bad.json()).error, /not a TV button/)
+    assert.strictEqual((await fetch(`http://127.0.0.1:${bare.address().port}/api/tv`)).status, 404)
+  } finally {
+    server.close()
+    bare.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 const subscription = (endpoint) => ({ endpoint, keys: { p256dh: 'k', auth: 'a' } })
 
 test('push: exposes the public key and stores subscriptions from real push services only', async () => {

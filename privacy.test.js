@@ -11,6 +11,7 @@ const LEAKS = [
   ['home folder path', /[A-Za-z]:\\+Users\\+[^\\\s'"]+|\/(Users|home)\/[\w.-]+\//g, () => false],
   ['email address', /\b[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}\b/gi, (m) => /@(users\.noreply\.github\.com|example\.(com|org))$/.test(m)],
   ['LAN IP address', /\b(10\.\d+|172\.(1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+\b/g, () => false],
+  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, () => false],
 ]
 
 test('no tracked file contains personal details', () => {

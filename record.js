@@ -5,6 +5,7 @@ const { createApp } = require('./server')
 const { createPush } = require('./push')
 const { analyzeClip } = require('./tags')
 const { createVacuum } = require('./vacuum')
+const { createTv } = require('./tv')
 const { repairInPlace } = require('./media')
 const { createRecorder } = require('./recorder')
 const { writeAtomic } = require('./files')
@@ -13,8 +14,8 @@ const TOKEN_FILE = path.join(__dirname, 'token.txt')
 const OUT_DIR = path.join(__dirname, 'clips')
 
 async function main() {
-  // config.json: { host, port, vacuum? }. See config.example.json.
-  const { host, port, vacuum: vacuumConfig } = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'))
+  // config.json: { host, port, vacuum?, tv? }. See config.example.json.
+  const { host, port, vacuum: vacuumConfig, tv: tvConfig } = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'))
   if (!host || !port) throw new Error('config.json needs host and port; see config.example.json')
   fs.mkdirSync(OUT_DIR, { recursive: true })
   const ring = new RingApi({
@@ -38,8 +39,10 @@ async function main() {
   const push = createPush(path.join(__dirname, 'push.json'), host)
   // A vacuum section ({ blid, password, ip }) turns on the vacuum controls; without it they stay hidden.
   const vacuum = vacuumConfig && createVacuum(vacuumConfig)
+  // A tv section ({ host, apps? }) turns on the TV remote. Pairing writes its certificate to tv.json.
+  const tv = tvConfig && createTv(tvConfig, path.join(__dirname, 'tv.json'), await import('@kud/androidtv-remote'))
   // Localhost only: Tailscale serve is the way in from the phone.
-  createApp(OUT_DIR, cameras, push, { host, vacuum }).listen(port, '127.0.0.1', () => console.log(`UI on http://localhost:${port}`))
+  createApp(OUT_DIR, cameras, push, { host, vacuum, tv }).listen(port, '127.0.0.1', () => console.log(`UI on http://localhost:${port}`))
 
   for (const camera of cameras) {
     const record = createRecorder({ camera, outDir: OUT_DIR, push, repair: repairInPlace, analyze: (name) => analyzeClip(OUT_DIR, name, camera.id) })

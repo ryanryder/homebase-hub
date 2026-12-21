@@ -7,5 +7,9 @@
     "ip": "the robot IP from the iRobot app, e.g. 192.0.2.10",
     "firmware": 2,
     "favorite": "optional: the favorite_id from a clean started in the iRobot app (adds a Favorite button)"
+  },
+  "tv": {
+    "host": "optional: remove this whole tv section if you have no Google TV; else its IP from your router, e.g. 192.0.2.20",
+    "apps": { "YouTube": "https://www.youtube.com", "Netflix": "https://www.netflix.com" }
   }
 }
