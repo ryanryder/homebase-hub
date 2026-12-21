@@ -1,6 +1,6 @@
-# ring-recorder
+# Homebase
 
-Records a clip whenever your Ring cameras see motion or someone rings the bell, keeps the clips on your own PC, and
+A self-hosted home hub that runs on your own PC. It records a clip whenever your Ring cameras see motion or someone rings the bell, keeps the clips on your own PC, and
 sends alerts to your phone. Optionally tags what was in each clip (raccoon, package, person, ...) and adds buttons for
 an iRobot Roomba.
 

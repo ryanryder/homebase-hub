@@ -1,6 +1,6 @@
 {
-  "name": "Doorbell",
-  "short_name": "Doorbell",
+  "name": "Homebase",
+  "short_name": "Homebase",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0e1116",

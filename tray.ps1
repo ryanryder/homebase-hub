@@ -1,4 +1,4 @@
-# System tray controller for the doorbell recorder: runs `node record.js` hidden and offers Open / Start / Restart / Stop / Quit.
+# System tray controller for Homebase: runs `node record.js` hidden and offers Open / Start / Restart / Stop / Quit.
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 $root = $PSScriptRoot
@@ -33,7 +33,7 @@ function Test-PortInUse {
 function Update-State {
   $running = Test-Running
   $tray.Icon = if ($running) { $iconOn } else { $iconOff }
-  $tray.Text = if ($running) { 'Doorbell recorder: running' } else { 'Doorbell recorder: stopped' }
+  $tray.Text = if ($running) { 'Homebase: running' } else { 'Homebase: stopped' }
   $status.Text = if ($running) { 'Running' } else { 'Stopped' }
   $start.Enabled = -not $running
   $restart.Enabled = $running
@@ -43,7 +43,7 @@ function Update-State {
 function Start-Recorder {
   if (Test-Running) { return }
   if (Test-PortInUse) {
-    $tray.ShowBalloonTip(5000, 'Doorbell recorder', "Port $port is already in use. Another recorder may be running.", 'Warning')
+    $tray.ShowBalloonTip(5000, 'Homebase', "Port $port is already in use. Another recorder may be running.", 'Warning')
     return
   }
   $script:stopRequested = $false
@@ -84,7 +84,7 @@ $timer.Interval = 2000
 $timer.add_Tick({
   $wasRunning = $tray.Text -like '*running'
   if ($wasRunning -and -not (Test-Running) -and -not $script:stopRequested) {
-    $tray.ShowBalloonTip(5000, 'Doorbell recorder', 'The recorder stopped unexpectedly. See recorder.log.', 'Error')
+    $tray.ShowBalloonTip(5000, 'Homebase', 'The recorder stopped unexpectedly. See recorder.log.', 'Error')
   }
   Update-State
 })

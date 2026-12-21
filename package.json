@@ -1,7 +1,7 @@
 {
-  "name": "ring-recorder",
+  "name": "homebase-hub",
   "version": "1.0.0",
-  "description": "Records Ring doorbell clips, tags what moved in them, and sends phone alerts; optional iRobot Roomba controls",
+  "description": "Self-hosted home hub: records Ring doorbell clips, tags what moved in them, sends phone alerts, and controls an iRobot Roomba",
   "license": "MIT",
   "type": "commonjs",
   "engines": {
