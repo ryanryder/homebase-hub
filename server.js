@@ -166,6 +166,16 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
       }
     })
 
+  app.post('/api/weather/zip', async (req, res) => {
+    if (!weather) return res.sendStatus(404)
+    try {
+      await weather.setZip(req.body?.zip)
+      res.sendStatus(204)
+    } catch (e) {
+      res.status(502).json({ error: e.message })
+    }
+  })
+
   // TV remote: 404 when no TV is set up; the TV's refusals and timeouts come back as 502 with the reason.
   const tvRoute = (fn) => async (req, res) => {
     if (!tv) return res.sendStatus(404)

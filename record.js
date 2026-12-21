@@ -43,7 +43,8 @@ async function main() {
   const vacuum = vacuumConfig && createVacuum(vacuumConfig)
   // A tv section ({ host, apps? }) turns on the TV remote. Pairing writes its certificate to tv.json.
   const tv = tvConfig && createTv(tvConfig, path.join(__dirname, 'tv.json'), await import('@kud/androidtv-remote'))
-  const weather = weatherConfig && createWeather(weatherConfig)
+  // A ZIP set from the weather card is kept in weather.json and wins over config's latitude/longitude.
+  const weather = weatherConfig && createWeather(weatherConfig, path.join(__dirname, 'weather.json'))
   const calendar = calendarConfig && createCalendar(calendarConfig)
   // Localhost only: Tailscale serve is the way in from the phone.
   createApp(OUT_DIR, cameras, push, { host, vacuum, tv, weather, calendar }).listen(port, '127.0.0.1', () => console.log(`UI on http://localhost:${port}`))

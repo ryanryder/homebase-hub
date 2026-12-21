@@ -288,7 +288,8 @@ test('vacuum: reports status and runs commands, 404 when none is set up', async 
 })
 
 test('weather and calendar: their data, 502 with the reason on failure, 404 when not set up', async () => {
-  const weather = { get: async () => ({ now: { temperature: 51 } }) }
+  const zips = []
+  const weather = { get: async () => ({ now: { temperature: 51 } }), setZip: async (zip) => { if (zip === '99999') throw new Error('No place found for ZIP 99999'); zips.push(zip) } }
   const calendar = { get: async () => { throw new Error('Calendar answered 404') } }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-'))
   const server = createApp(dir, [], undefined, { weather, calendar }).listen(0)
@@ -296,6 +297,12 @@ test('weather and calendar: their data, 502 with the reason on failure, 404 when
   const base = `http://127.0.0.1:${server.address().port}`
   try {
     assert.deepStrictEqual(await (await fetch(`${base}/api/weather`)).json(), { now: { temperature: 51 } })
+    const zip = (value) => fetch(`${base}/api/weather/zip`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ zip: value }) })
+    assert.strictEqual((await zip('03878')).status, 204)
+    assert.deepStrictEqual(zips, ['03878'])
+    const unknown = await zip('99999')
+    assert.strictEqual(unknown.status, 502)
+    assert.deepStrictEqual(await unknown.json(), { error: 'No place found for ZIP 99999' })
     const failed = await fetch(`${base}/api/calendar`)
     assert.strictEqual(failed.status, 502)
     assert.deepStrictEqual(await failed.json(), { error: 'Calendar answered 404' })

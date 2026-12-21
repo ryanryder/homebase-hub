@@ -142,6 +142,8 @@ it can control your TV.
 ## Weather and calendar (optional)
 
 The `weather` section shows now and the next 5 days from [Open-Meteo](https://open-meteo.com) (free, no account).
+To change the place, tap **Change** on the weather card and enter a US ZIP code; it is saved in `weather.json`
+(gitignored) and used by every screen.
 The `calendar` section shows the next 7 days of one calendar, read-only, from its secret iCal address. That address
 lets anyone read the calendar, which is why it lives only in gitignored `config.json`. Both are fetched by the server
 at most every 15 minutes.

@@ -13,7 +13,7 @@
     "apps": { "YouTube": "https://www.youtube.com", "Netflix": "https://www.netflix.com/title" }
   },
   "weather": {
-    "latitude": "optional: remove this whole weather section to hide the weather; else your latitude, e.g. 41.71",
+    "latitude": "optional: remove this whole weather section to hide the weather; else your latitude, e.g. 41.71 (or set a US ZIP later from the weather card)",
     "longitude": "your longitude, e.g. -72.21",
     "units": "us for °F and mph; leave this line out for °C and km/h"
   },
