@@ -1,0 +1,11 @@
+{
+  "host": "the name your phone uses to reach this PC, e.g. doorbell.example.ts.net",
+  "port": 3000,
+  "vacuum": {
+    "blid": "optional: remove this whole vacuum section if you have no Roomba; else paste the BLID here",
+    "password": "paste the robot password here",
+    "ip": "the robot IP from the iRobot app, e.g. 192.0.2.10",
+    "firmware": 2,
+    "favorite": "optional: the favorite_id from a clean started in the iRobot app (adds a Favorite button)"
+  }
+}

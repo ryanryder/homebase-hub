@@ -1,0 +1,4 @@
+{
+  "labels": ["raccoon", "fox", "dog", "cat", "squirrel", "bird", "package", "person", "car"],
+  "prompts": { "package": "cardboard box" }
+}

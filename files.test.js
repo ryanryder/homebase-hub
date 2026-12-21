@@ -1,0 +1,15 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { writeAtomic } = require('./files')
+
+test('replaces a file whole, leaving no temp file behind', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'files-'))
+  const file = path.join(dir, 'tags.json')
+  fs.writeFileSync(file, '{"old": true}')
+  writeAtomic(file, '{"new": true}')
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), '{"new": true}')
+  assert.deepStrictEqual(fs.readdirSync(dir), ['tags.json'])
+})

@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Doorbell</title>
+<style>
+  /* Layout: sticky top bar (brand left, Live / Recordings pills right), one scrolling view below. Light, single theme. */
+  :root {
+    --bg: #f4f6fa; --surface: #ffffff; --surface-2: #eceff5; --line: #e1e5ee;
+    --fg: #172033; --muted: #66728a; --accent: #3a5bd9; --accent-soft: #e6ebfb; --accent-fg: #ffffff;
+    --ding: #a66300; --ding-soft: #fdf1da; --motion: #2a58c4; --motion-soft: #e6edfb;
+    --danger: #d23b30; --live: #e5362b;
+    --shadow: 0 1px 2px rgba(23, 32, 51, 0.06), 0 4px 14px rgba(23, 32, 51, 0.06);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0 24px;
+  }
+  main { max-width: 960px; margin: 0 auto; padding-top: 20px; }
+  a { color: inherit; text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .topbar { position: sticky; top: 0; z-index: 5; margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding-inline: max(16px, env(safe-area-inset-left, 0px)); background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .topbar > div { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+  .brand { font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
+  nav { display: flex; gap: 4px; background: var(--surface-2); border-radius: 999px; padding: 4px; }
+  nav a { padding: 7px 14px; border-radius: 999px; color: var(--muted); font-weight: 600; }
+  nav a[aria-current="page"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
+
+  .chip { margin-right: auto; font-size: 0.85rem; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 4px 10px; }
+  .chip.low { color: var(--danger); background: #fde8e6; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0; }
+  .facts > div { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .facts dt { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+  .facts dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 560px) { .chip { display: none; } }
+  .section { margin-top: 28px; }
+  .section h3 { margin: 18px 0 10px; font-size: 0.95rem; color: var(--muted); }
+  .section h2 { margin: 0 0 12px; font-size: 1.1rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .heading { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .heading h1 { margin: 0; font-size: 1.4rem; letter-spacing: -0.02em; }
+  .back { display: inline-flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--muted); font-weight: 600; box-shadow: var(--shadow); }
+
+  .stage { position: relative; background: #0b0f17; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; max-width: 100%; box-shadow: var(--shadow); }
+  .stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .badge { position: absolute; top: 12px; left: 12px; background: var(--live); color: #fff; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; padding: 4px 10px; border-radius: 999px; }
+  .stage .msg { position: absolute; inset: 0; display: grid; place-items: center; color: #d7deec; text-align: center; padding: 16px; }
+  .badge[hidden], .stage .msg[hidden] { display: none; }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+  .bar .meta { min-width: 0; color: var(--muted); }
+  .bar .meta strong { display: block; color: var(--fg); }
+  button { font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 999px; padding: 9px 20px; background: var(--accent); color: var(--accent-fg); cursor: pointer; box-shadow: var(--shadow); transition: filter 0.12s; }
+  button:hover { filter: brightness(1.07); }
+  button.ghost { background: var(--surface); color: var(--fg); border-color: var(--line); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; }
+  .note { color: var(--muted); margin: 12px 0 0; }
+  button.ghost.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  button.rec.on { background: var(--live); border-color: var(--live); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+  button.danger[data-armed] { background: var(--danger); color: #fff; }
+
+  .days { display: grid; gap: 12px; }
+  .day { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; box-shadow: var(--shadow); }
+  .day:hover { border-color: var(--accent); }
+  .day img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--surface-2); flex: none; }
+  .day .t { min-width: 0; flex: 1; }
+  .day .t strong { display: block; font-size: 1.02rem; }
+  .day .t span { color: var(--muted); }
+  .day .chev { color: var(--muted); font-size: 1.4rem; padding-right: 6px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+  .clip { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+  .clip:hover { border-color: var(--accent); }
+  .clip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--surface-2); }
+  .clip .info { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .pill { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 9px; border-radius: 999px; }
+  .pill.ding { color: var(--ding); background: var(--ding-soft); }
+  .pill.manual { color: var(--accent); background: var(--accent-soft); }
+  .pill.motion { color: var(--motion); background: var(--motion-soft); }
+  .alerts { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--accent-soft); border-radius: 16px; padding: 12px 14px; margin-bottom: 14px; color: var(--accent); font-weight: 600; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; }
+  .tag { font-size: 0.75rem; font-weight: 600; text-transform: capitalize; background: var(--surface-2); color: var(--fg); border-radius: 999px; padding: 2px 9px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .filters a { text-transform: capitalize; font-weight: 600; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; box-shadow: var(--shadow); }
+  .filters a span { color: var(--muted); margin-left: 4px; }
+  .cameras a { text-transform: none; }
+  .filters a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .editor { margin-top: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chips button { text-transform: capitalize; padding: 6px 14px; }
+  .add-label { display: flex; gap: 8px; margin-top: 10px; }
+  .add-label input { font: inherit; min-width: 0; max-width: 220px; flex: 1; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; background: var(--surface); color: var(--fg); }
+  .add-label button { padding: 6px 14px; }
+  .stage svg.boxes { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  .boxes rect { fill: rgba(58, 91, 217, 0.12); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .boxes .guess rect { stroke-dasharray: 6 4; }
+  .boxes .sel rect { stroke: #7f9bff; stroke-width: 3; fill: rgba(58, 91, 217, 0.3); }
+  .boxes text { fill: #fff; stroke: #000; stroke-width: 0.15em; paint-order: stroke; font-weight: 700; pointer-events: none; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
+</style>
+</head>
+<body>
+<div class="topbar"><div>
+  <span class="brand">Doorbell</span>
+  <span class="chip" id="battery" hidden></span>
+  <nav>
+    <a href="#live" id="tab-live">Live</a>
+    <a href="#" id="tab-rec">Recordings</a>
+    <a href="#device" id="tab-device">Devices</a>
+  </nav>
+</div></div>
+<main id="view"></main>
+<script>
+  const view = document.getElementById('view')
+  const clipUrl = (name) => `/clips/${encodeURIComponent(name)}`
+  const thumbUrl = (name) => `/thumbs/${encodeURIComponent(name)}.jpg`
+  const el = (html) => Object.assign(document.createElement('template'), { innerHTML: html.trim() }).content.firstChild
+  const text = (node, sel, value) => { node.querySelector(sel).textContent = value; return node }
+  const note = (message) => Object.assign(el('<p class="empty"></p>'), { textContent: message })
+  const cameras = fetch('/api/cameras').then((r) => r.json())
+  const cameraUrl = (id, rest) => `/api/cameras/${encodeURIComponent(id)}/${rest}`
+
+  // Name format: <camera>_<ISO stamp with - for : and .>_<reason>.mp4
+  function parse(name) {
+    const [camera, stamp, reason] = name.replace(/\.mp4$/, '').split('_')
+    const date = new Date((stamp || '').replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z/, 'T$1:$2:$3.$4Z'))
+    const valid = !isNaN(date)
+    return {
+      camera, reason: reason || 'clip',
+      day: valid ? date.toLocaleDateString('en-CA') : 'unknown',
+      time: valid ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Unknown time',
+    }
+  }
+
+  function dayLabel(day) {
+    if (day === 'unknown') return 'Unknown date'
+    const d = new Date(`${day}T00:00:00`)
+    const diff = Math.round((new Date().setHours(0, 0, 0, 0) - d) / 86400000)
+    if (diff === 0) return 'Today'
+    if (diff === 1) return 'Yesterday'
+    return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
+  }
+
+  // Sets the nav highlight and returns the page heading (with optional back pill) for the view to start with.
+  function setChrome({ title, back, tab }) {
+    document.getElementById('tab-live').setAttribute('aria-current', tab === 'live' ? 'page' : 'false')
+    document.getElementById('tab-rec').setAttribute('aria-current', tab === 'rec' ? 'page' : 'false')
+    document.getElementById('tab-device').setAttribute('aria-current', tab === 'device' ? 'page' : 'false')
+    const heading = el('<div class="heading"><h1></h1></div>')
+    heading.querySelector('h1').textContent = title
+    if (back) {
+      const a = el('<a class="back"></a>')
+      a.href = back.href
+      a.textContent = `← ${back.label}`
+      heading.prepend(a)
+    }
+    return heading
+  }
+
+  let stopLive = () => {}
+  // keepalive lets the request finish even while the tab is closing, so the doorbell does not stay in live view.
+  const endSession = (id) => fetch(`/api/live/${id}`, { method: 'DELETE', keepalive: true })
+
+  async function showLive(id) {
+    const list = await cameras
+    const camera = list.find((c) => String(c.id) === id) ?? list[0]
+    const heading = setChrome({ title: camera?.name ?? 'Live', tab: 'live' })
+    if (!camera) return view.replaceChildren(heading, note('No cameras found on this Ring account.'))
+    const picker = el('<div class="filters cameras"></div>')
+    for (const c of list.length > 1 ? list : []) {
+      const a = Object.assign(el('<a></a>'), { href: `#live/${encodeURIComponent(c.id)}`, textContent: c.name })
+      if (c === camera) a.setAttribute('aria-current', 'page')
+      picker.append(a)
+    }
+    view.replaceChildren(heading, picker, el(`<div class="stage"><video autoplay playsinline muted controls></video>
+        <span class="badge" hidden>LIVE</span><div class="msg">Connecting…</div></div>`),
+      el('<div class="bar"><div class="controls"><button class="ghost" id="talk" disabled>Talk</button><button class="ghost rec" id="rec" disabled>Record</button><button class="ghost" id="reconnect">Reconnect</button></div></div>'),
+      el('<p class="note">Live view wakes the doorbell. It ends when you leave this tab.</p>'))
+    const video = view.querySelector('video')
+    const badge = view.querySelector('.badge')
+    const msg = view.querySelector('.msg')
+    const note = view.querySelector('.note')
+    const talk = view.querySelector('#talk')
+    const rec = view.querySelector('#rec')
+    view.querySelector('#reconnect').onclick = () => { stopLive(); showLive(id) }
+
+    const pc = new RTCPeerConnection()
+    let sessionId
+    let stopped = false
+    let mic = null
+    let recorder = null
+    let heartbeat
+    stopLive = () => {
+      if (stopped) return
+      stopped = true
+      clearInterval(heartbeat)
+      if (recorder) recorder.stop()
+      if (mic) mic.stop()
+      pc.close()
+      if (sessionId) endSession(sessionId)
+    }
+    const fail = (reason) => { msg.hidden = false; msg.textContent = reason; badge.hidden = true; stopLive() }
+
+    // The mic goes into the offer (Ring takes one offer, no renegotiation) but stays muted until Talk is tapped.
+    try {
+      mic = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).getAudioTracks()[0]
+      mic.enabled = false
+    } catch {
+      note.textContent = 'Microphone unavailable, so Talk is off. Allow the microphone for this page and tap Reconnect.'
+    }
+    if (stopped) return mic && mic.stop()
+
+    pc.ontrack = (e) => {
+      video.srcObject = e.streams[0]
+      badge.hidden = false
+      msg.hidden = true
+      talk.disabled = !mic
+      rec.disabled = false
+    }
+    pc.oniceconnectionstatechange = () => pc.iceConnectionState === 'failed' && fail('Could not reach the camera. Tap Reconnect.')
+    setTimeout(() => msg.hidden || fail(`No video after 20s (connection: ${pc.iceConnectionState}). Tap Reconnect.`), 20000)
+    pc.addTransceiver('video', { direction: 'recvonly' })
+    if (mic) pc.addTransceiver(mic, { direction: 'sendrecv' })
+    else pc.addTransceiver('audio', { direction: 'recvonly' })
+
+    let speakerOn = false
+    talk.onclick = () => {
+      mic.enabled = !mic.enabled
+      talk.textContent = mic.enabled ? 'Talking… tap to mute' : 'Talk'
+      talk.classList.toggle('on', mic.enabled)
+      if (!mic.enabled) return
+      video.muted = false
+      if (!speakerOn) { speakerOn = true; fetch(`/api/live/${sessionId}/speaker`, { method: 'POST' }) }
+    }
+
+    // Records what you see and hear plus your voice (while the mic is on), then uploads it as a manual clip.
+    rec.onclick = () => {
+      if (recorder) return recorder.stop()
+      const ctx = new AudioContext()
+      const mix = ctx.createMediaStreamDestination()
+      const remote = video.srcObject
+      if (remote.getAudioTracks().length) ctx.createMediaStreamSource(remote).connect(mix)
+      if (mic) ctx.createMediaStreamSource(new MediaStream([mic])).connect(mix)
+      const stream = new MediaStream([...remote.getVideoTracks(), ...mix.stream.getAudioTracks()])
+      const mimeType = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t))
+      const chunks = []
+      const started = Date.now()
+      const timer = setInterval(() => {
+        const s = Math.floor((Date.now() - started) / 1000)
+        rec.textContent = `Stop · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+      }, 500)
+      const thisRecorder = recorder = new MediaRecorder(stream, { mimeType })
+      thisRecorder.ondataavailable = (e) => chunks.push(e.data)
+      thisRecorder.onstop = async () => {
+        clearInterval(timer)
+        recorder = null
+        ctx.close()
+        rec.classList.remove('on')
+        rec.textContent = 'Saving…'
+        rec.disabled = true
+        const res = await fetch(cameraUrl(camera.id, 'recordings'), { method: 'POST', headers: { 'content-type': thisRecorder.mimeType }, body: new Blob(chunks, { type: thisRecorder.mimeType }) })
+        rec.textContent = 'Record'
+        rec.disabled = stopped
+        note.textContent = res.ok ? 'Saved. Find it under Recordings.' : 'Saving the recording failed.'
+      }
+      thisRecorder.start(1000)
+      rec.classList.add('on')
+    }
+
+    await pc.setLocalDescription(await pc.createOffer())
+    // Ring's session has no trickle ICE, so send the offer once candidates are gathered (or after 3s, whichever is first).
+    await new Promise((resolve) => {
+      if (pc.iceGatheringState === 'complete') return resolve()
+      pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && resolve()
+      setTimeout(resolve, 3000)
+    })
+    const res = await fetch(cameraUrl(camera.id, 'live'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sdp: pc.localDescription.sdp }),
+    })
+    const answer = await res.json()
+    if (!res.ok) return fail(`Live view failed: ${answer.error || res.status}`)
+    sessionId = answer.sessionId
+    if (stopped) return endSession(sessionId)
+    // The server ends sessions that stop pinging, so a lost tab or phone cannot leave the doorbell streaming.
+    heartbeat = setInterval(() => fetch(`/api/live/${sessionId}/ping`, { method: 'POST' }).catch(() => {}), 10000)
+    await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
+  }
+
+  function clipCard(c, withDay) {
+    const a = el('<a class="clip"><img loading="lazy" alt=""><div class="info"><span></span><span class="pill"></span></div><div class="tags"></div></a>')
+    a.href = `#${encodeURIComponent(c.day)}/${encodeURIComponent(c.name)}`
+    a.querySelector('img').src = thumbUrl(c.name)
+    text(a, '.info span', [c.where, withDay ? `${dayLabel(c.day)}, ${c.time}` : c.time].filter(Boolean).join(' · '))
+    text(a, '.pill', c.reason).querySelector('.pill').classList.add(c.reason)
+    for (const label of c.tags) a.querySelector('.tags').append(Object.assign(el('<span class="tag"></span>'), { textContent: label }))
+    return a
+  }
+
+  function showTag(label, clips) {
+    const heading = setChrome({ title: label[0].toUpperCase() + label.slice(1), back: { href: '#', label: 'Recordings' }, tab: 'rec' })
+    const grid = el('<div class="grid"></div>')
+    for (const c of clips.filter((c) => c.tags.includes(label))) grid.append(clipCard(c, true))
+    view.replaceChildren(heading, grid.children.length ? grid : note(`No ${label} clips yet.`))
+  }
+
+  async function show() {
+    stopLive()
+    const [day, name] = decodeURIComponent(location.hash.slice(1)).split('/')
+    if (day === 'live') return showLive(name)
+    if (day === 'device') return showDevicePage()
+    const several = (await cameras).length > 1
+    const clips = (await (await fetch('/api/clips')).json()).map((c) => ({ ...c, ...parse(c.name) })).map((c) => ({ ...c, where: several && c.camera }))
+
+    if (day === 'tag') return showTag(name, clips)
+    if (name) return showPlayer(day, clips.find((c) => c.name === name))
+
+    if (!day) {
+      const heading = setChrome({ title: 'Recordings', tab: 'rec' })
+      const days = [...new Set(clips.map((c) => c.day))]
+      view.replaceChildren(heading, el(days.length ? '<div class="days"></div>' : '<p class="empty">No recordings yet. Motion and doorbell presses are saved here.</p>'))
+      alertsBar().then((bar) => bar && heading.after(bar))
+      const counts = {}
+      for (const c of clips) for (const t of c.tags) counts[t] = (counts[t] || 0) + 1
+      if (Object.keys(counts).length) {
+        const filters = el('<div class="filters"></div>')
+        for (const [label, n] of Object.entries(counts)) {
+          const a = el('<a><span></span></a>')
+          a.href = `#tag/${encodeURIComponent(label)}`
+          a.prepend(label)
+          text(a, 'span', n)
+          filters.append(a)
+        }
+        heading.after(filters)
+      }
+      for (const d of days) {
+        const dayClips = clips.filter((c) => c.day === d)
+        const a = el('<a class="day"><img loading="lazy" alt=""><div class="t"><strong></strong><span></span></div><span class="chev">›</span></a>')
+        a.href = `#${encodeURIComponent(d)}`
+        a.querySelector('img').src = thumbUrl(dayClips[0].name)
+        text(a, 'strong', dayLabel(d))
+        text(a, '.t span', `${dayClips.length} ${dayClips.length === 1 ? 'recording' : 'recordings'}`)
+        view.querySelector('.days').append(a)
+      }
+      return
+    }
+
+    const heading = setChrome({ title: dayLabel(day), back: { href: '#', label: 'Recordings' }, tab: 'rec' })
+    const grid = el('<div class="grid"></div>')
+    for (const c of clips.filter((c) => c.day === day)) grid.append(clipCard(c))
+    view.replaceChildren(heading, grid)
+  }
+
+  function showPlayer(day, clip) {
+    const heading = setChrome({ title: dayLabel(day), back: { href: `#${encodeURIComponent(day)}`, label: 'Back' }, tab: 'rec' })
+    if (!clip) return view.replaceChildren(heading, el('<p class="empty">That recording no longer exists.</p>'))
+    view.replaceChildren(heading, el('<div class="stage"><video controls autoplay playsinline></video></div>'),
+      el('<div class="bar"><span class="meta"><strong></strong><span></span></span><button class="danger">Delete</button></div>'))
+    view.querySelector('video').src = clipUrl(clip.name)
+    text(view, 'strong', `${clip.camera} · ${clip.reason} · ${clip.time}`)
+    text(view, '.meta span', `${(clip.size / 1048576).toFixed(1)} MB`)
+    const editor = el('<div class="editor"><p class="note">What is in this clip? Tap to correct it.</p><div class="chips"></div>' +
+      '<form class="add-label"><input maxlength="30" placeholder="Something else?" aria-label="New label"><button class="ghost">Add</button></form>' +
+      '<div class="actions"><button class="ghost draw">Draw boxes</button></div></div>')
+    view.append(editor)
+    const current = new Set(clip.tags)
+    const save = () => fetch(`/api/clips/${encodeURIComponent(clip.name)}/tags`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ labels: [...current] }) })
+    const chips = new Map()
+    const chip = (label) => {
+      const b = el('<button class="ghost"></button>')
+      b.textContent = label
+      b.classList.toggle('on', current.has(label))
+      b.onclick = () => {
+        current.has(label) ? current.delete(label) : current.add(label)
+        b.classList.toggle('on', current.has(label))
+        save()
+      }
+      editor.querySelector('.chips').append(b)
+      chips.set(label, b)
+    }
+    fetch('/api/labels').then((r) => r.json()).then(({ labels }) => labels.forEach(chip))
+    // A new label is added to the detector's word list and switched on for this clip.
+    const form = editor.querySelector('form')
+    const input = form.querySelector('input')
+    input.oninput = () => input.setCustomValidity('')
+    form.onsubmit = async (e) => {
+      e.preventDefault()
+      const label = input.value.trim().toLowerCase()
+      const res = await fetch('/api/labels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label }) })
+      if (!res.ok) {
+        input.setCustomValidity('Use letters, spaces or dashes, up to 30')
+        return input.reportValidity()
+      }
+      if (!chips.has(label)) chip(label)
+      current.add(label)
+      chips.get(label).classList.add('on')
+      input.value = ''
+      save()
+    }
+    editor.querySelector('.draw').onclick = () => drawBoxes(clip, view.querySelector('video'), [...chips.keys()], editor)
+    const button = view.querySelector('.bar button')
+    button.onclick = async () => {
+      if (!button.dataset.armed) {
+        button.dataset.armed = '1'
+        button.textContent = 'Tap again to delete'
+        setTimeout(() => { delete button.dataset.armed; button.textContent = 'Delete' }, 4000)
+        return
+      }
+      await fetch(`/api/clips/${encodeURIComponent(clip.name)}`, { method: 'DELETE' })
+      location.hash = `#${encodeURIComponent(day)}`
+    }
+  }
+
+  // Box editor: steps through the frames the model looked at (one a second) with its boxes drawn for you to fix. Tap a
+  // box to relabel or delete it, drag on the picture to add one. The saved boxes are training data for the model.
+  const SUGGEST = 0.25
+  async function drawBoxes(clip, video, labels, panel) {
+    const url = `/api/clips/${encodeURIComponent(clip.name)}/boxes`
+    const { seen, fps, drawn } = await fetch(url).then((r) => r.json())
+    if (video.readyState < 1) await new Promise((resolve) => video.addEventListener('loadedmetadata', resolve, { once: true }))
+    const rate = fps || (seen.length > 1 ? seen[1][0] - seen[0][0] : 24)
+    const frames = seen.length ? seen.map(([i]) => i) : Array.from({ length: Math.floor(video.duration) }, (_, s) => Math.round(s * rate))
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.classList.add('boxes')
+    svg.setAttribute('viewBox', `0 0 ${video.videoWidth} ${video.videoHeight}`)
+    video.after(svg)
+    video.pause()
+    video.controls = false
+    const before = [...panel.childNodes]
+    const head = el('<div class="bar"><span class="meta"><strong></strong><span>Tap a box to change it, drag to add one.</span></span>' +
+      '<span class="actions"><button class="ghost prev" aria-label="Previous second">◀</button><button class="ghost next" aria-label="Next second">▶</button></span></div>')
+    const chipRow = el('<div class="chips"></div>')
+    const actions = el('<div class="actions"><button class="ghost remove">Delete box</button><button class="save">Save</button><button class="ghost done">Done</button></div>')
+    panel.replaceChildren(head, chipRow, actions)
+    let at = 0, boxes = [], selected = null
+    const frame = () => frames[at]
+    const render = () => {
+      const guess = !drawn[frame()]
+      text(head, 'strong', `Second ${at + 1} of ${frames.length} · ${guess ? "model's guess" : 'saved ✓'}`)
+      svg.replaceChildren(...boxes.map(({ label, box: [x1, y1, x2, y2] }, i) => {
+        const g = document.createElementNS(svg.namespaceURI, 'g')
+        g.classList.toggle('guess', guess)
+        g.classList.toggle('sel', i === selected)
+        g.innerHTML = `<rect data-i="${i}" x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}"></rect><text x="${x1 + 6}" y="${y1 + video.videoHeight / 28}" font-size="${video.videoHeight / 30}"></text>`
+        g.querySelector('text').textContent = label ?? '?'
+        return g
+      }))
+      chipRow.replaceChildren(...labels.map((label) => {
+        const b = el('<button class="ghost"></button>')
+        b.textContent = label
+        b.disabled = selected === null
+        b.classList.toggle('on', selected !== null && boxes[selected].label === label)
+        b.onclick = () => { boxes[selected].label = label; render() }
+        return b
+      }))
+      actions.querySelector('.remove').disabled = selected === null
+    }
+    const show = (i) => {
+      at = Math.max(0, Math.min(frames.length - 1, i))
+      video.currentTime = frame() / rate
+      const found = seen.find(([index]) => index === frame())?.[1] ?? []
+      boxes = structuredClone(drawn[frame()] ?? found.filter(([, conf]) => conf >= SUGGEST).map(([label, , box]) => ({ label, box })))
+      selected = null
+      render()
+    }
+    const point = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse())
+    let start = null, drawing = null
+    svg.onpointerdown = (e) => {
+      selected = e.target.dataset.i === undefined ? null : Number(e.target.dataset.i)
+      render()
+      if (selected !== null) return
+      start = point(e)
+      svg.setPointerCapture(e.pointerId)
+    }
+    svg.onpointermove = (e) => {
+      if (!start) return
+      const p = point(e)
+      const box = [Math.min(start.x, p.x), Math.min(start.y, p.y), Math.max(start.x, p.x), Math.max(start.y, p.y)]
+      if (drawing === null) drawing = selected = boxes.push({ label: null, box }) - 1
+      boxes[drawing].box = box
+      render()
+    }
+    // A tiny box is a slip of the finger, not a box.
+    svg.onpointerup = () => {
+      if (drawing !== null && boxes[drawing].box[2] - boxes[drawing].box[0] < video.videoWidth / 50) {
+        boxes.splice(drawing, 1)
+        selected = null
+        render()
+      }
+      start = drawing = null
+    }
+    head.querySelector('.prev').onclick = () => show(at - 1)
+    head.querySelector('.next').onclick = () => show(at + 1)
+    actions.querySelector('.remove').onclick = () => { boxes.splice(selected, 1); selected = null; render() }
+    actions.querySelector('.save').onclick = async () => {
+      const missing = boxes.findIndex((b) => !b.label)
+      if (missing >= 0) { selected = missing; render(); return text(head, '.meta span', 'Pick a label for the selected box first.') }
+      const res = await fetch(`${url}/${frame()}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ boxes }) })
+      if (!res.ok) return text(head, '.meta span', 'Could not save; try again.')
+      drawn[frame()] = structuredClone(boxes)
+      text(head, '.meta span', 'Tap a box to change it, drag to add one.')
+      at < frames.length - 1 ? show(at + 1) : render()
+    }
+    actions.querySelector('.done').onclick = () => {
+      svg.remove()
+      video.controls = true
+      panel.replaceChildren(...before)
+    }
+    show(0)
+  }
+
+  // Push needs the https Home Screen app; elsewhere PushManager is missing and the bar stays hidden.
+  async function alertsBar() {
+    if (!('serviceWorker' in navigator && 'PushManager' in window)) return
+    const reg = await navigator.serviceWorker.register('/sw.js')
+    if (await reg.pushManager.getSubscription()) return
+    const bar = el('<div class="alerts"><span>Get alerts for motion and doorbell presses</span><button>Enable alerts</button></div>')
+    bar.querySelector('button').onclick = async () => {
+      try {
+        if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications are blocked for this site.')
+        const { publicKey } = await (await fetch('/api/push/key')).json()
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
+        await fetch('/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub) })
+        bar.remove()
+      } catch (e) {
+        bar.querySelector('span').textContent = `Could not enable alerts: ${e.message}`
+      }
+    }
+    return bar
+  }
+
+  // refresh: the id of the camera to wake for a fresh report.
+  async function showDevicePage(refresh) {
+    const heading = setChrome({ title: 'Devices', tab: 'device' })
+    view.replaceChildren(heading, el(`<p class="empty">${refresh ? 'Waking the doorbell…' : 'Loading…'}</p>`))
+    try {
+      const list = await cameras
+      const sections = await Promise.all(list.map((c) => cameraSection(c.id, c.id === refresh)))
+      view.replaceChildren(heading, ...sections)
+      showDevice()
+      if (sections.length) showVacuum(sections[0])
+    } catch {
+      view.replaceChildren(heading, el('<p class="empty">Could not read the device. Try again in a moment.</p>'))
+    }
+  }
+
+  async function cameraSection(id, refresh) {
+    const d = await (await fetch(cameraUrl(id, refresh ? 'device/refresh' : 'device'), { method: refresh ? 'POST' : 'GET' })).json()
+    const rows = [
+      ['Camera', d.name],
+      ['Battery', `${d.battery}%${d.charging ? ' · charging' : ''}`],
+      ['Wi-Fi', d.wifi],
+      ['Signal', `${d.signal} (${d.signalDbm} dBm)`],
+      ['Firmware', d.firmware],
+      ['Last reported', new Date(d.updatedAt).toLocaleString()],
+    ]
+    const list = el('<dl class="facts"></dl>')
+    for (const [label, value] of rows) {
+      const row = el('<div><dt></dt><dd></dd></div>')
+      text(row, 'dt', label)
+      text(row, 'dd', value)
+      list.append(row)
+    }
+    const bar = el('<div class="bar"><button class="ghost">Refresh</button><span class="meta">Wakes the doorbell for 3 seconds to get a fresh report.</span></div>')
+    bar.querySelector('button').onclick = () => showDevicePage(id)
+    const doorbell = el('<div class="section"><h2></h2></div>')
+    text(doorbell, 'h2', d.name)
+    doorbell.append(list, bar)
+    return doorbell
+  }
+
+  const STARTERS = { localApp: 'this app', rmtApp: 'the iRobot app', schedule: 'a schedule', manual: 'the robot button' }
+  const dayNames = (days) => (days.length === 7 ? 'Daily' : days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', '))
+  const PHASES = { run: 'Cleaning', charge: 'Charging', stop: 'Stopped', stuck: 'Stuck', evac: 'Emptying bin', hmUsrDock: 'Heading home', hmMidMsn: 'Heading home', hmPostMsn: 'Heading home' }
+
+  // Appears under the doorbell when config.json has a vacuum section; the server answers 404 when it is not.
+  // The robot can take seconds to answer, so the page may have been redrawn by then: `anchor` is this render's doorbell
+  // section, and a render that is no longer on screen adds nothing.
+  async function showVacuum(anchor) {
+    const res = await fetch('/api/vacuum')
+    if (res.status === 404 || !anchor.isConnected) return
+    const section = el('<div class="section"><h2>Vacuum</h2></div>')
+    const title = section.firstChild
+    view.append(section)
+    // Fetch first and swap the whole panel in one step, so it never flashes empty while the robot answers.
+    const draw = async (first) => {
+      const r = first ?? await fetch('/api/vacuum')
+      const v = await r.json()
+      if (!r.ok) return section.replaceChildren(title, note(`Could not reach the vacuum: ${v.error}. The robot only talks to one app at a time, so close the iRobot app and reload.`))
+      const facts = (rows) => {
+        const list = el('<dl class="facts"></dl>')
+        for (const [label, value] of rows) {
+          const row = el('<div><dt></dt><dd></dd></div>')
+          text(row, 'dt', label)
+          text(row, 'dd', value)
+          list.append(row)
+        }
+        return list
+      }
+      const cleaning = v.phase === 'run'
+      const live = [
+        ['Name', v.name],
+        ['Status', PHASES[v.phase] || v.phase],
+        ['Battery', `${v.battery}%`],
+        ['Bin', !v.bin ? 'Unknown' : !v.bin.present ? 'Missing' : v.bin.full ? 'Full, empty it' : 'OK'],
+        ...(cleaning ? [['This clean', `${v.mission.minutes} min, started ${new Date(v.mission.startedAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${STARTERS[v.mission.initiator] || v.mission.initiator}`]] : []),
+        ...(v.error ? [['Problem', `Error ${v.error}. Check the robot or the iRobot app.`]] : []),
+        ['Schedule', v.schedule.length ? v.schedule.map((s) => `${dayNames(s.days)} at ${new Date(0, 0, 0, s.hour, s.min).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`).join('; ') : 'Off'],
+        ['Wi-Fi signal', v.signal === undefined ? 'Unknown' : `${v.signal} dBm`],
+      ]
+      const lifetime = [
+        ['Cleans so far', v.lifetime.missions],
+        ['Times it got stuck', v.lifetime.stuck],
+        ['Dock bin empties', v.lifetime.dockEmpties],
+        ['Dirt detections', v.lifetime.dirtDetections],
+        ['Maps saved', v.mapsSaved],
+      ]
+      const actions = el('<div class="actions"></div>')
+      const problem = el('<p class="note"></p>')
+      for (const [label, action] of [...(v.favorite ? [['Favorite', 'favorite']] : []), ['Start', 'start'], ['Pause', 'pause'], ['Resume', 'resume'], ['Dock', 'dock'], ['Find', 'find']]) {
+        const b = el('<button class="ghost"></button>')
+        b.textContent = label
+        b.onclick = async () => {
+          b.disabled = true
+          const res = await fetch(`/api/vacuum/${action}`, { method: 'POST' })
+          if (res.ok) {
+            problem.textContent = ''
+            return setTimeout(() => draw(), 2500)
+          }
+          const { error } = await res.json()
+          problem.textContent = `${label} did not go through: ${error}. If the iRobot app or something else is connected to the robot, try again in a moment.`
+          b.disabled = false
+        }
+        actions.append(b)
+      }
+      section.replaceChildren(title, facts(live), actions, problem, el('<h3>Lifetime</h3>'), facts(lifetime))
+    }
+    draw(res)
+  }
+
+  async function showDevice() {
+    const chip = document.getElementById('battery')
+    try {
+      const all = await Promise.all((await cameras).map(async (c) => (await fetch(cameraUrl(c.id, 'device'))).json()))
+      const d = all.reduce((low, x) => (x.battery < low.battery ? x : low))
+      chip.textContent = `${d.battery}%${d.charging ? ' · charging' : ''}`
+      chip.title = `${d.name} · Signal ${d.signal} (${d.signalDbm} dBm) · Firmware: ${d.firmware}`
+      chip.classList.toggle('low', d.battery <= 20)
+      chip.hidden = false
+    } catch {
+      chip.hidden = true
+    }
+  }
+  showDevice()
+  setInterval(showDevice, 5 * 60 * 1000)
+
+  addEventListener('hashchange', show)
+  addEventListener('pagehide', () => stopLive())
+  // A backgrounded phone app never fires pagehide, so end live view as soon as the page is hidden.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return
+    stopLive()
+    const msg = view.querySelector('.stage .msg')
+    if (!msg || !view.querySelector('#talk')) return
+    msg.hidden = false
+    msg.textContent = 'Live view paused. Tap Reconnect.'
+    view.querySelector('.badge').hidden = true
+  })
+  show()
+</script>
+</body>
+</html>
