@@ -1,0 +1,76 @@
+--- a/dist/index.js	
++++ b/dist/index.js	
+@@ -313,9 +313,23 @@
+   let error = null;
+   let imeCounter = 0;
+   let fieldCounter = 0;
+   let stopped = false;
++  // One whole message (varint length, then that many bytes) off the front of chunks, or undefined until it has arrived.
++  const takeFrame = () => {
++    let size = 0, pos = 0, byte;
++    do {
++      if (pos >= chunks.length) return;
++      byte = chunks[pos];
++      size |= (byte & 127) << 7 * pos++;
++    } while (byte & 128);
++    if (chunks.length < pos + size) return;
++    const frame = chunks.subarray(0, pos + size);
++    chunks = chunks.subarray(pos + size);
++    return frame;
++  };
+   const start = () => new Promise((resolve, reject) => {
++    chunks = Buffer.from([]);
+     const options = {
+       key: certs.key,
+       cert: certs.cert,
+       port,
+@@ -338,10 +352,10 @@
+       resolve(true);
+     });
+     client.on("data", (data) => {
+       chunks = Buffer.concat([chunks, Buffer.from(data)]);
+-      if (chunks.length > 0 && chunks.readInt8(0) === chunks.length - 1) {
+-        const message = parse2(chunks);
++      for (let frame; frame = takeFrame(); ) {
++        const message = parse2(frame);
+         if (!message.remotePingRequest) {
+           log.debug(host + " Receive : " + JSON.stringify(message.toJSON()));
+         }
+         if (message.remoteConfigure) {
+@@ -355,9 +369,9 @@
+           );
+         } else if (message.remoteImeKeyInject) {
+           emitter.emit(
+             "current_app",
+-            message.remoteImeKeyInject.appInfo.appPackage
++            message.remoteImeKeyInject.appInfo?.appPackage
+           );
+         } else if (message.remoteImeBatchEdit) {
+           imeCounter = message.remoteImeBatchEdit.imeCounter;
+           fieldCounter = message.remoteImeBatchEdit.fieldCounter;
+@@ -382,14 +396,14 @@
+           );
+         } else {
+           log.debug("What else ?");
+         }
+-        chunks = Buffer.from([]);
+       }
+     });
+     client.on("close", async (hasError) => {
+       log.info(host + " Remote Connection closed ", hasError);
+       if (stopped) return;
++      emitter.emit("closed");
+       if (hasError) {
+         reject(
+           new Error(error?.code ?? "Remote connection closed with error")
+         );
+@@ -481,8 +495,9 @@
+     remoteManager.on("volume", (volume) => emitter.emit("volume", volume));
+     remoteManager.on("current_app", (app) => emitter.emit("current_app", app));
+     remoteManager.on("ready", () => emitter.emit("ready"));
+     remoteManager.on("unpaired", () => emitter.emit("unpaired"));
++    remoteManager.on("closed", () => emitter.emit("closed"));
+     remoteManager.on("error", (error) => emitter.emit("error", error));
+     await new Promise((resolve) => setTimeout(resolve, 1e3));
+     return remoteManager.start().catch(() => false);
+   };

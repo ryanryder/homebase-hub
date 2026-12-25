@@ -29,9 +29,12 @@ flowchart LR
   Server -. optional, local network .-> Roomba
 ```
 
+More diagrams: [docs/architecture.md](docs/architecture.md).
+
 ## Requirements
 
-- Node.js 22.19+ (24 and 26 work too). ffmpeg comes with the npm install.
+- Node.js 22.19+ (24 and 26 work too) with npm 12.2+ (`npm install -g npm@latest`), which applies the fix in `patches/`.
+  ffmpeg comes with the npm install.
 - A Ring account with at least one camera or doorbell
 - [Tailscale](https://tailscale.com) on the PC and your phone, to reach the app and get push alerts away from home.
   Web push needs HTTPS, and `tailscale serve` provides it.

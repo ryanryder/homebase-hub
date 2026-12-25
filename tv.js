@@ -37,15 +37,19 @@ function createTv({ host, apps = {} }, certFile, { createAndroidRemote, RemoteKe
     remote = current
     // The TV refuses keys before its first power report, and silently drops one sent the instant that report arrives
     // (both seen on a Chromecast with Google TV), so the session counts as live a moment after it.
-    remote.on('ready', () => (live = false))
+    let settle
     remote.on('powered', (on) => {
       powered = on
-      setTimeout(() => {
+      settle = setTimeout(() => {
         live = true
         current.emit('live')
       }, settleMs)
     })
-    remote.on('unpaired', () => (live = false))
+    // 'closed' comes from our patch of the library (patches/): without it a dead connection still counted as live.
+    remote.on('closed', () => {
+      clearTimeout(settle)
+      live = false
+    })
     // Without a listener an 'error' event would throw and stop the whole app.
     remote.on('error', (e) => console.error(`TV: ${e.message}`))
     remote.start().catch((e) => console.error(`TV: ${e.message}`))

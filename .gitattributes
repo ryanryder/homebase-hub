@@ -1,0 +1,2 @@
+# npm checks patches byte for byte, so git must not change their line endings.
+patches/** -text
