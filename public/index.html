@@ -746,10 +746,12 @@
     const title = section.firstChild
     title.textContent = name
     // Fetch first and swap the whole panel in one step, so it never flashes empty while the robot answers.
-    const draw = async () => {
+    // A refresh swaps only the live facts, and keeps the last ones if the robot does not answer.
+    const draw = async (refresh) => {
       const [r, past] = await Promise.all([fetch(url), fetch(`${url}/cleans`).then((p) => p.json())])
       const v = await r.json()
-      if (!r.ok) return section.replaceChildren(title, note(`Could not reach the vacuum: ${v.error}. The robot only talks to one app at a time, so close the iRobot app and reload.`))
+      const shown = refresh && section.querySelector('.facts')
+      if (!r.ok) return shown || section.replaceChildren(title, note(`Could not reach the vacuum: ${v.error}. The robot only talks to one app at a time, so close the iRobot app and reload.`))
       const facts = (rows) => {
         const list = el('<dl class="facts"></dl>')
         for (const [label, value] of rows) {
@@ -771,6 +773,7 @@
         ['Schedule', v.schedule.length ? v.schedule.map((s) => `${dayNames(s.days)} at ${new Date(0, 0, 0, s.hour, s.min).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`).join('; ') : 'Off'],
         ['Wi-Fi signal', v.signal === undefined ? 'Unknown' : `${v.signal} dBm`],
       ]
+      if (shown) return shown.replaceWith(facts(live))
       const { finished, failed, cancelled } = v.cleans
       const all = finished + failed + cancelled
       const share = (n) => `${Math.round((n / all) * 100)}% (${n.toLocaleString()} of ${all.toLocaleString()})`
@@ -808,6 +811,10 @@
       section.replaceChildren(title, facts(live), actions, problem, el('<h3>Cleaning stats</h3>'), weeksChart(past), facts(stats))
     }
     draw()
+    const timer = setInterval(() => {
+      if (!section.isConnected) return clearInterval(timer)
+      if (!document.hidden) draw(true)
+    }, 60 * 1000)
     return section
   }
 

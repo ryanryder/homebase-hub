@@ -17,9 +17,11 @@ function scheduleOf({ cleanSchedule2, cleanSchedule }) {
 }
 
 // One short-lived connection per request: the robot accepts a single local connection, so holding one open all day
-// would lock out everything else (the iRobot app's local features included).
+// would lock out everything else (the iRobot app's local features included). Requests to one robot (by BLID) wait their
+// turn, so a background read never makes a button press fail.
+const lastRequest = {}
 function createVacuum({ blid, password, ip, firmware = 2, favorite }, Local = dorita980.Local, timeoutMs = 15000) {
-  const withRobot = (fn) =>
+  const connect = (fn) =>
     new Promise((resolve, reject) => {
       const robot = new Local(blid, password, ip, firmware)
       const timer = setTimeout(() => {
@@ -37,6 +39,10 @@ function createVacuum({ blid, password, ip, firmware = 2, favorite }, Local = do
         }
       })
     })
+  const withRobot = (fn) => {
+    const run = () => connect(fn)
+    return (lastRequest[blid] = (lastRequest[blid] ?? Promise.resolve()).then(run, run))
+  }
 
   return {
     status: () =>

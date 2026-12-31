@@ -98,6 +98,20 @@ test('commands run once and disconnect', async () => {
   assert.strictEqual(log[0][3], 3)
 })
 
+test('requests to one robot wait their turn, even after one fails, since it takes a single connection', async () => {
+  const log = []
+  const Local = fakeLocal(FULL, log)
+  Local.prototype.start = async () => { throw new Error('refused') }
+  const [failed, ...rest] = await Promise.allSettled([
+    createVacuum(config, Local).command('start'),
+    createVacuum(config, Local).status(),
+    createVacuum(config, Local).command('dock'),
+  ])
+  assert.match(failed.reason.message, /refused/)
+  assert.deepStrictEqual(rest.map((r) => r.status), ['fulfilled', 'fulfilled'])
+  assert.deepStrictEqual(log.map((l) => l[0]), ['connect to', 'end', 'connect to', 'state', 'end', 'connect to', 'dock', 'end'])
+})
+
 test('refuses commands that are not on the list', async () => {
   const vacuum = createVacuum(config, fakeLocal({}, []))
   await assert.rejects(() => vacuum.command('setWeek'), /not allowed/)
