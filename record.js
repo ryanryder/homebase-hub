@@ -4,7 +4,7 @@ const path = require('path')
 const { createApp } = require('./server')
 const { createPush } = require('./push')
 const { analyzeClip } = require('./tags')
-const { createVacuum } = require('./vacuum')
+const { createVacuums } = require('./vacuum')
 const { createTv } = require('./tv')
 const { createWeather } = require('./weather')
 const { createCalendar } = require('./calendar')
@@ -39,15 +39,15 @@ async function main() {
   }
   console.log(`Watching: ${cameras.map((c) => c.name).join(', ')}`)
   const push = createPush(path.join(__dirname, 'push.json'), host)
-  // A vacuum section ({ blid, password, ip }) turns on the vacuum controls; without it they stay hidden.
-  const vacuum = vacuumConfig && createVacuum(vacuumConfig)
+  // The vacuum section ({ blid, password, ip }) is one vacuum; more can be added on the Devices page, kept in vacuums.json.
+  const vacuums = createVacuums(vacuumConfig, path.join(__dirname, 'vacuums.json'))
   // A tv section ({ host, apps? }) turns on the TV remote. Pairing writes its certificate to tv.json.
   const tv = tvConfig && createTv(tvConfig, path.join(__dirname, 'tv.json'), await import('@kud/androidtv-remote'))
   // A ZIP set from the weather card is kept in weather.json and wins over config's latitude/longitude.
   const weather = weatherConfig && createWeather(weatherConfig, path.join(__dirname, 'weather.json'))
   const calendar = calendarConfig && createCalendar(calendarConfig)
   // Localhost only: Tailscale serve is the way in from the phone.
-  createApp(OUT_DIR, cameras, push, { host, vacuum, tv, weather, calendar }).listen(port, '127.0.0.1', () => console.log(`UI on http://localhost:${port}`))
+  createApp(OUT_DIR, cameras, push, { host, vacuums, tv, weather, calendar }).listen(port, '127.0.0.1', () => console.log(`UI on http://localhost:${port}`))
 
   for (const camera of cameras) {
     const record = createRecorder({ camera, outDir: OUT_DIR, push, repair: repairInPlace, analyze: (name) => analyzeClip(OUT_DIR, name, camera.id) })

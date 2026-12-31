@@ -14,7 +14,7 @@ const UPLOAD_LIMIT = 1024 ** 3
 // Where a browser's push subscription may point: the real push services only, never an arbitrary URL.
 const PUSH_SERVICE = /^https:\/\/([\w-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|notify\.windows\.com)\//
 
-function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs = 3000, vacuum, tv, weather, calendar, analyze = analyzeClip, tune = tuneDetector } = {}) {
+function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs = 3000, vacuums, tv, weather, calendar, analyze = analyzeClip, tune = tuneDetector } = {}) {
   const app = express()
   // Names this app answers to. Anything else (a rebound DNS name, a foreign Origin) is refused.
   const hosts = ['localhost', '127.0.0.1', host]
@@ -136,19 +136,33 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
     res.json(await deviceInfo(req.camera))
   })
 
-  app.get('/api/vacuum', async (req, res) => {
-    if (!vacuum) return res.sendStatus(404)
+  app.param('vacuum', (req, res, next, id) => {
+    req.vacuum = vacuums.get(id)
+    req.vacuum ? next() : res.sendStatus(404)
+  })
+
+  app.get('/api/vacuums', (req, res) => res.json(vacuums.names()))
+
+  app.post('/api/vacuums', async (req, res) => {
     try {
-      res.json(await vacuum.status())
+      await vacuums.add(req.body)
+      res.sendStatus(204)
     } catch (e) {
       res.status(502).json({ error: e.message })
     }
   })
 
-  app.post('/api/vacuum/:action', async (req, res) => {
-    if (!vacuum) return res.sendStatus(404)
+  app.get('/api/vacuums/:vacuum', async (req, res) => {
     try {
-      await vacuum.command(req.params.action)
+      res.json(await req.vacuum.status())
+    } catch (e) {
+      res.status(502).json({ error: e.message })
+    }
+  })
+
+  app.post('/api/vacuums/:vacuum/:action', async (req, res) => {
+    try {
+      await req.vacuum.command(req.params.action)
       res.sendStatus(204)
     } catch (e) {
       res.status(502).json({ error: e.message })

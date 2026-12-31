@@ -2,6 +2,7 @@
   "host": "the name your phone uses to reach this PC, e.g. doorbell.example.ts.net",
   "port": 3000,
   "vacuum": {
+    "name": "optional: what to call it, e.g. Rosie",
     "blid": "optional: remove this whole vacuum section if you have no Roomba; else paste the BLID here",
     "password": "paste the robot password here",
     "ip": "the robot IP from the iRobot app, e.g. 192.0.2.10",

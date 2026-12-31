@@ -262,27 +262,43 @@ test('refreshing the device wakes the doorbell briefly, then reports its health'
   }
 })
 
-test('vacuum: reports status and runs commands, 404 when none is set up', async () => {
+test('vacuums: lists them, sends each command to its own robot, and adds one', async () => {
   const commands = []
-  const vacuum = {
-    status: async () => ({ name: 'Rosie', battery: 80, phase: 'charge' }),
-    command: async (action) => { if (action === 'bad') throw new Error('bad is not allowed'); commands.push(action) },
+  const added = []
+  const robot = (name) => ({
+    status: async () => { if (name === 'Offline') throw new Error('The vacuum did not answer'); return { name, battery: 80 } },
+    command: async (action) => { if (action === 'bad') throw new Error('bad is not allowed'); commands.push([name, action]) },
+  })
+  const robots = { 0: robot('Rosie'), 1: robot('Offline') }
+  const vacuums = {
+    names: () => ['Rosie', 'Offline'],
+    get: (id) => robots[id],
+    add: async (body) => { if (!body?.ip) throw new Error('Enter the robot IP address'); added.push(body) },
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-'))
-  const server = createApp(dir, [], undefined, { vacuum }).listen(0)
-  const bare = createApp(dir, []).listen(0)
-  const base = `http://127.0.0.1:${server.address().port}`
+  const server = createApp(dir, [], undefined, { vacuums }).listen(0)
+  const url = `http://127.0.0.1:${server.address().port}/api/vacuums`
+  const add = (body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   try {
-    assert.deepStrictEqual(await (await fetch(`${base}/api/vacuum`)).json(), { name: 'Rosie', battery: 80, phase: 'charge' })
-    assert.strictEqual((await fetch(`${base}/api/vacuum/start`, { method: 'POST' })).status, 204)
-    assert.deepStrictEqual(commands, ['start'])
-    const bad = await fetch(`${base}/api/vacuum/bad`, { method: 'POST' })
+    assert.deepStrictEqual(await (await fetch(url)).json(), ['Rosie', 'Offline'])
+    assert.deepStrictEqual(await (await fetch(`${url}/0`)).json(), { name: 'Rosie', battery: 80 })
+    const offline = await fetch(`${url}/1`)
+    assert.strictEqual(offline.status, 502)
+    assert.match((await offline.json()).error, /did not answer/)
+    assert.strictEqual((await fetch(`${url}/1/start`, { method: 'POST' })).status, 204)
+    assert.deepStrictEqual(commands, [['Offline', 'start']])
+    const bad = await fetch(`${url}/0/bad`, { method: 'POST' })
     assert.strictEqual(bad.status, 502)
     assert.match((await bad.json()).error, /not allowed/)
-    assert.strictEqual((await fetch(`http://127.0.0.1:${bare.address().port}/api/vacuum`)).status, 404)
+    assert.strictEqual((await fetch(`${url}/2`)).status, 404)
+    assert.strictEqual((await fetch(`${url}/2/start`, { method: 'POST' })).status, 404)
+    assert.strictEqual((await add({ ip: '192.0.2.6' })).status, 204)
+    assert.deepStrictEqual(added, [{ ip: '192.0.2.6' }])
+    const refused = await add({})
+    assert.strictEqual(refused.status, 502)
+    assert.match((await refused.json()).error, /IP address/)
   } finally {
     server.close()
-    bare.close()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -1,6 +1,9 @@
 const test = require('node:test')
 const assert = require('node:assert')
-const { createVacuum } = require('./vacuum')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { createVacuum, createVacuums } = require('./vacuum')
 
 // A stand-in for dorita980.Local: connects on the next tick and records what was asked of it.
 function fakeLocal(state, log) {
@@ -93,4 +96,49 @@ test('gives up when the robot never answers', async () => {
   class Silent { on() {} end() {} }
   const vacuum = createVacuum(config, Silent, 20)
   await assert.rejects(() => vacuum.status(), /did not answer/)
+})
+
+// A vacuums.json in a fresh folder, and robots that answer with their name unless their password is "wrong".
+function hub(t, config) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vacuums-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'vacuums.json')
+  const make = ({ blid, ip, password }) => ({
+    status: async () => { if (password === 'wrong') throw new Error('The vacuum did not answer'); return { name: `Robot ${blid}`, ip } },
+  })
+  return { file, open: () => createVacuums(config, file, make) }
+}
+
+test('a vacuum added in the app is saved next to the one in config, and is there after a restart', async (t) => {
+  const { open } = hub(t, config)
+  const vacuums = open()
+  assert.deepStrictEqual(vacuums.names(), ['Vacuum'])
+  await vacuums.add({ ip: ' 192.0.2.6 ', blid: ' B2 ', password: ' p2 ' })
+  for (const v of [vacuums, open()]) {
+    assert.deepStrictEqual(v.names(), ['Vacuum', 'Robot B2'])
+    assert.strictEqual((await v.get('0').status()).name, 'Robot B1')
+    assert.deepStrictEqual(await v.get('1').status(), { name: 'Robot B2', ip: '192.0.2.6' })
+    assert.strictEqual(v.get('2'), undefined)
+    assert.strictEqual(v.get('length'), undefined)
+  }
+})
+
+test('adding the same robot again updates it in place', async (t) => {
+  const vacuums = hub(t).open()
+  await vacuums.add({ ip: '192.0.2.6', blid: 'B2', password: 'p' })
+  await vacuums.add({ ip: '192.0.2.7', blid: 'B3', password: 'p' })
+  await vacuums.add({ ip: '192.0.2.8', blid: 'B2', password: 'p' })
+  assert.deepStrictEqual(vacuums.names(), ['Robot B2', 'Robot B3'])
+  assert.strictEqual((await vacuums.get('0').status()).ip, '192.0.2.8')
+})
+
+test('a vacuum that does not answer, is incomplete, or is already in config is not saved', async (t) => {
+  const { file, open } = hub(t, config)
+  const vacuums = open()
+  await assert.rejects(() => vacuums.add({ ip: '192.0.2.6', blid: 'B2', password: 'wrong' }), /did not answer/)
+  await assert.rejects(() => vacuums.add({ ip: 'example.com', blid: 'B2', password: 'p' }), /IP address/)
+  await assert.rejects(() => vacuums.add({ ip: '192.0.2.6', blid: 'B2' }), /BLID and password/)
+  await assert.rejects(() => vacuums.add(), /IP address/)
+  await assert.rejects(() => vacuums.add({ ip: '192.0.2.6', blid: 'B1', password: 'p' }), /config\.json/)
+  assert.strictEqual(fs.existsSync(file), false)
 })

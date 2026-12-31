@@ -1,7 +1,7 @@
 # Homebase architecture
 
 One Node process on your PC. Every device or service is optional: without its section in `config.json`, its routes
-answer 404 and its card hides itself.
+answer 404 and its card hides itself. Roombas can also be added on the Devices page, which keeps them in `vacuums.json`.
 
 ## Components
 
@@ -20,7 +20,7 @@ flowchart LR
     Push[push.js]
     Detect[analyze.py, optional]
     Clips[(clips/)]
-    Secrets[(gitignored: config.json, token.txt,<br/>push.json, tv.json, weather.json)]
+    Secrets[(gitignored: config.json, token.txt,<br/>push.json, tv.json, weather.json, vacuums.json)]
   end
   Page -- Tailscale serve, HTTPS --> Server
   Server --> Clips & Tv & Vac & Wx & Cal
@@ -28,7 +28,7 @@ flowchart LR
   Rec --> Detect
   Rec --> Push -- web push --> Page
   Tv -- one open connection, TLS 6466 --> GTV[Google TV]
-  Vac -- one connection per request --> Roomba
+  Vac -- one connection per request --> Roomba[Each Roomba]
   Wx -- at most every 15 min --> OM[(Open-Meteo)]
   Cal -- at most every 15 min --> ICS[(iCal address)]
 ```

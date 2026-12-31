@@ -164,6 +164,9 @@
   .remote .round { width: 64px; height: 64px; }
   .pad .ok { background: var(--accent); color: var(--accent-fg); font-size: 1.05rem; }
   .remote svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .addform { display: grid; gap: 12px; max-width: 420px; }
+  .addform label { display: grid; gap: 4px; }
+  .addform input { font: inherit; min-width: 0; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; background: var(--surface); color: var(--fg); }
   .typebox { display: flex; gap: 8px; width: 100%; }
   .typebox input { font: inherit; min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; background: var(--surface); color: var(--fg); }
 </style>
@@ -610,7 +613,7 @@
       const sections = await Promise.all(list.map((c) => cameraSection(c.id, c.id === refresh)))
       view.replaceChildren(heading, ...sections)
       showDevice()
-      if (sections.length) showVacuum(sections[0])
+      showVacuums(heading)
       fetch('/api/tv').then((r) => r.ok && heading.isConnected && view.append(el('<div class="section"><h2>TV</h2><a class="back" href="#tv">Open the remote</a></div>')))
     } catch {
       view.replaceChildren(heading, el('<p class="empty">Could not read the device. Try again in a moment.</p>'))
@@ -646,18 +649,46 @@
   const dayNames = (days) => (days.length === 7 ? 'Daily' : days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', '))
   const PHASES = { run: 'Cleaning', charge: 'Charging', stop: 'Stopped', stuck: 'Stuck', evac: 'Emptying bin', hmUsrDock: 'Heading home', hmMidMsn: 'Heading home', hmPostMsn: 'Heading home' }
 
-  // Appears under the doorbell when config.json has a vacuum section; the server answers 404 when it is not.
-  // The robot can take seconds to answer, so the page may have been redrawn by then: `anchor` is this render's doorbell
-  // section, and a render that is no longer on screen adds nothing.
-  async function showVacuum(anchor) {
-    const res = await fetch('/api/vacuum')
-    if (res.status === 404 || !anchor.isConnected) return
-    const section = el('<div class="section"><h2>Vacuum</h2></div>')
+  // One panel per vacuum, then the form to add another. The page may have been redrawn by the time the list arrives:
+  // `anchor` is this render's heading, and a render that is no longer on screen adds nothing.
+  async function showVacuums(anchor) {
+    const names = await (await fetch('/api/vacuums')).json()
+    if (anchor.isConnected) view.append(...names.map((name, id) => vacuumSection(name, `/api/vacuums/${id}`)), addVacuumSection())
+  }
+
+  // The robot is asked for its BLID and password once; the hub saves them only if the robot answers.
+  function addVacuumSection() {
+    const section = el('<div class="section"><h2>Add a vacuum</h2><button class="ghost">Add a Roomba</button></div>')
+    section.lastChild.onclick = () => {
+      const form = el(`<form class="addform" autocomplete="off">
+        <label>IP address<input name="ip" inputmode="decimal" placeholder="192.0.2.20" required></label>
+        <label>BLID<input name="blid" autocapitalize="off" spellcheck="false" required></label>
+        <label>Password<input name="password" type="password" autocomplete="new-password" required></label>
+        <button>Connect and save</button></form>`)
+      const problem = el('<p class="note" role="status">Close the iRobot app first: the robot talks to one app at a time.</p>')
+      const button = form.querySelector('button')
+      form.onsubmit = async (e) => {
+        e.preventDefault()
+        button.disabled = true
+        problem.textContent = 'Connecting to the robot…'
+        const r = await fetch('/api/vacuums', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))) })
+        if (r.ok) return section.isConnected && showDevicePage()
+        problem.textContent = `Not saved: ${(await r.json()).error}. Check the details, and that the iRobot app is closed.`
+        button.disabled = false
+      }
+      section.replaceChildren(section.firstChild, form, problem)
+      form.elements[0].focus()
+    }
+    return section
+  }
+
+  function vacuumSection(name, url) {
+    const section = el('<div class="section"><h2></h2><p class="empty">Loading…</p></div>')
     const title = section.firstChild
-    view.append(section)
+    title.textContent = name
     // Fetch first and swap the whole panel in one step, so it never flashes empty while the robot answers.
-    const draw = async (first) => {
-      const r = first ?? await fetch('/api/vacuum')
+    const draw = async () => {
+      const r = await fetch(url)
       const v = await r.json()
       if (!r.ok) return section.replaceChildren(title, note(`Could not reach the vacuum: ${v.error}. The robot only talks to one app at a time, so close the iRobot app and reload.`))
       const facts = (rows) => {
@@ -695,10 +726,10 @@
         b.textContent = label
         b.onclick = async () => {
           b.disabled = true
-          const res = await fetch(`/api/vacuum/${action}`, { method: 'POST' })
+          const res = await fetch(`${url}/${action}`, { method: 'POST' })
           if (res.ok) {
             problem.textContent = ''
-            return setTimeout(() => draw(), 2500)
+            return setTimeout(draw, 2500)
           }
           const { error } = await res.json()
           problem.textContent = `${label} did not go through: ${error}. If the iRobot app or something else is connected to the robot, try again in a moment.`
@@ -708,7 +739,8 @@
       }
       section.replaceChildren(title, facts(live), actions, problem, el('<h3>Lifetime</h3>'), facts(lifetime))
     }
-    draw(res)
+    draw()
+    return section
   }
 
   // WMO weather codes (Open-Meteo) as an icon and a word: the first row whose upper bound covers the code.
@@ -809,10 +841,12 @@
 
     const tiles = el('<div class="tiles"></div>')
     tiles.append(
-      card('Vacuum', '/api/vacuum', (c, v) => c.append(line(`${PHASES[v.phase] || v.phase} · ${v.battery}%`)), { href: '#device' }),
       card('TV', '/api/tv', (c, t) => c.append(line(!t.paired ? 'Tap to pair' : !t.connected ? 'Remote' : t.powered ? 'On · remote' : 'Off · remote')), { href: '#tv' }),
       card('Recordings', '/api/clips', (c, clips) => c.append(line(`${clips.filter((x) => parse(x.name).day === today).length} today`)), { href: '#recordings' }),
     )
+
+    fetch('/api/vacuums').then((r) => r.json()).then((names) => tiles.prepend(...names.map((name, id) =>
+      card(name, `/api/vacuums/${id}`, (c, v) => c.append(line(`${PHASES[v.phase] || v.phase} · ${v.battery}%`)), { href: '#device' }))))
 
     const layout = el('<div class="home"><div></div><div></div></div>')
     layout.firstChild.append(weather, calendar)

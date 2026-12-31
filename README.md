@@ -61,7 +61,7 @@ More diagrams: [docs/architecture.md](docs/architecture.md).
    |---|---|
    | `host` | Your PC's Tailscale name, e.g. `doorbell.example.ts.net` |
    | `port` | The local port, e.g. `3000` |
-   | `vacuum` | Remove the whole section if you have no Roomba. See [Roomba](#roomba-optional). |
+   | `vacuum` | Remove the whole section if you have no Roomba, or to add it in the app instead. See [Roomba](#roomba-optional). |
 
 4. Share the app on your tailnet (not the internet):
 
@@ -131,8 +131,13 @@ few seconds until it plays a tone:
 npx -p dorita980 get-roomba-password <robot ip>
 ```
 
-Put `blid`, `password` and `ip` in the `vacuum` section of `config.json`. The robot accepts one local connection at a
-time, so the app connects only for each request.
+If that does not work on your robot, `get-roomba-password-cloud` from the same package lists every robot on your iRobot
+account (`npx -p dorita980 get-roomba-password-cloud <iRobot email> <iRobot password>`).
+
+Then open **Devices**, tap **Add a Roomba** and enter the IP, BLID and password. The app connects to the robot first and
+saves it only if it answers, in `vacuums.json` (gitignored: anyone with it can control your robot). Add as many as you
+have; adding one again updates it. You can also put one robot in the `vacuum` section of `config.json`, the only place
+for the optional `favorite`. The robot accepts one local connection at a time, so the app connects only for each request.
 
 ## Google TV (optional)
 
