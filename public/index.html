@@ -779,9 +779,10 @@
       const share = (n) => `${Math.round((n / all) * 100)}% (${n.toLocaleString()} of ${all.toLocaleString()})`
       const counts = {}
       for (const code of v.problems) counts[PROBLEMS[code] ?? `Error ${code}`] = (counts[PROBLEMS[code] ?? `Error ${code}`] ?? 0) + 1
-      // Robots leave out, or report as 0, what they do not measure; those rows are left out.
+      // Robots leave out, or report as 0, what they do not measure; those rows are left out. One that
+      // reports no cancelled cleans does not tell them apart (seen on a Roomba 675).
       const stats = [
-        ...(all ? [['Finished', share(finished)], ['Failed, needed help', share(failed)], ['Cancelled', cancelled && share(cancelled)], ['Stuck per 100 cleans', Math.round((v.lifetime.stuck / all) * 100)], ['Average clean', `${Math.round(v.lifetime.minutes / all)} min`]] : []),
+        ...(all ? [['Finished', share(finished)], [cancelled ? 'Failed, needed help' : 'Failed or cancelled', share(failed)], ['Cancelled', cancelled && share(cancelled)], ['Stuck per 100 cleans', Math.round((v.lifetime.stuck / all) * 100)], ['Average clean', `${Math.round(v.lifetime.minutes / all)} min`]] : []),
         ['Last problems', Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([what, n]) => `${what} ×${n}`).join(', ')],
         ['Total run time', `${Math.round(v.lifetime.minutes / 60).toLocaleString()} hours`],
         ['Area cleaned', v.lifetime.area && `${v.lifetime.area.toLocaleString()} sq ft`],
