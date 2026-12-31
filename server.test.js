@@ -336,6 +336,7 @@ test('tv: status, pairing, buttons and apps; errors as 502; no typing route; 404
   const calls = []
   const tv = {
     status: () => ({ paired: true, connected: true, powered: true, apps: ['YouTube'] }),
+    playing: async () => ({ app: 'YouTube' }),
     pair: async () => calls.push(['pair']),
     sendPin: async (pin) => calls.push(['pin', pin]),
     key: async (name) => { if (name === 'format') throw new Error('format is not a TV button'); calls.push(['key', name]) },
@@ -348,6 +349,7 @@ test('tv: status, pairing, buttons and apps; errors as 502; no typing route; 404
   const post = (url, body) => fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   try {
     assert.deepStrictEqual(await (await fetch(`${base}/api/tv`)).json(), tv.status())
+    assert.deepStrictEqual(await (await fetch(`${base}/api/tv/playing`)).json(), { app: 'YouTube' })
     for (const url of ['/api/tv/pair', '/api/tv/pair/55E148', '/api/tv/key/home', '/api/tv/app/YouTube']) assert.strictEqual((await post(url)).status, 204)
     assert.strictEqual((await post('/api/tv/text', { text: 'bluey' })).status, 404)
     assert.deepStrictEqual(calls, [['pair'], ['pin', '55E148'], ['key', 'home'], ['app', 'YouTube']])

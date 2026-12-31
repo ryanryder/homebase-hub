@@ -1,4 +1,6 @@
 const fs = require('fs')
+const { cached } = require('./cached')
+const { nowPlaying } = require('./cast')
 const { writeAtomic } = require('./files')
 
 // Buttons the remote offers, by the names the page uses. Anything else is refused.
@@ -77,6 +79,7 @@ function createTv({ host, apps = {} }, certFile, { createAndroidRemote, RemoteKe
 
   return {
     status: () => ({ paired: fs.existsSync(certFile), connected: live, powered, apps: Object.keys(apps) }),
+    playing: cached(() => nowPlaying(host), 4000),
     pair: () => {
       connect(undefined)
       return next('secret')

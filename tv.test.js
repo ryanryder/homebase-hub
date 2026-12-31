@@ -6,6 +6,7 @@ const path = require('path')
 const tls = require('tls')
 const { createRequire } = require('module')
 const { EventEmitter } = require('events')
+const { nowPlaying } = require('./cast')
 const { createTv } = require('./tv')
 
 // A stand-in for @kud/androidtv-remote: records what was asked of each remote it makes. The test emits the TV's events.
@@ -146,18 +147,23 @@ test('a press that finds the TV quiet times out, and the next one reconnects', a
 
 const LIBRARY = path.join(__dirname, 'node_modules/@kud/androidtv-remote/dist')
 
-// A TV on this machine, spoken to by the real library: greets each connection, and keeps the messages it gets back.
-async function withFakeTv(fn) {
-  const fromLibrary = createRequire(path.join(LIBRARY, 'index.js'))
+const fromLibrary = createRequire(path.join(LIBRARY, 'index.js'))
+
+function selfSigned() {
   const forge = fromLibrary('node-forge')
-  const Message = fromLibrary('protobufjs').loadSync(path.join(LIBRARY, 'remotemessage.proto')).lookupType('remote.RemoteMessage')
-  const encode = (message) => Buffer.from(Message.encodeDelimited(Message.fromObject(message)).finish())
   const keys = forge.pki.rsa.generateKeyPair(2048)
   const x509 = forge.pki.createCertificate()
   Object.assign(x509, { publicKey: keys.publicKey, serialNumber: '01' })
   x509.validity.notAfter = new Date(Date.now() + 86400000)
   x509.sign(keys.privateKey, forge.md.sha256.create())
-  const cert = { key: forge.pki.privateKeyToPem(keys.privateKey), cert: forge.pki.certificateToPem(x509) }
+  return { key: forge.pki.privateKeyToPem(keys.privateKey), cert: forge.pki.certificateToPem(x509) }
+}
+
+// A TV on this machine, spoken to by the real library: greets each connection, and keeps the messages it gets back.
+async function withFakeTv(fn) {
+  const Message = fromLibrary('protobufjs').loadSync(path.join(LIBRARY, 'remotemessage.proto')).lookupType('remote.RemoteMessage')
+  const encode = (message) => Buffer.from(Message.encodeDelimited(Message.fromObject(message)).finish())
+  const cert = selfSigned()
 
   const sockets = []
   const received = []
@@ -219,3 +225,43 @@ test('a drop, even halfway through a message, shows as not connected, and the ne
     await until('the press to arrive', () => received.some((m) => m.remoteKeyInject))
     assert.strictEqual(sockets.length, 2)
   }))
+
+// A Cast service on this machine that answers a status request with the reply given for that receiver or app. Replies
+// arrive a byte short first, since TCP splits messages anywhere.
+async function askFakeCast(replies) {
+  const field = (n, value) => Buffer.concat([Buffer.from([(n << 3) | 2, (value.length & 127) | 128, value.length >> 7]), value])
+  const server = tls.createServer(selfSigned(), (socket) => {
+    socket.on('error', () => {})
+    socket.on('data', (data) => {
+      for (const [target, reply] of Object.entries(replies)) {
+        if (!data.includes(target) || !data.includes('GET_STATUS')) continue
+        const body = Buffer.concat([Buffer.from([8, 0]), field(2, Buffer.from(target)), field(3, Buffer.from('sender-0')), field(4, Buffer.from('ns')), Buffer.from([40, 0]), field(6, Buffer.from(JSON.stringify(reply)))])
+        const size = Buffer.alloc(4)
+        size.writeUInt32BE(body.length)
+        const bytes = Buffer.concat([size, body])
+        socket.write(bytes.subarray(0, -1))
+        setTimeout(() => socket.write(bytes.subarray(-1)), 20)
+      }
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    return await nowPlaying('127.0.0.1', server.address().port, 500)
+  } finally {
+    server.close()
+  }
+}
+const running = (app) => ({ type: 'RECEIVER_STATUS', status: { applications: [{ displayName: 'YouTube', transportId: 'app-1', namespaces: [{ name: 'urn:x-cast:com.google.cast.media' }], ...app }] } })
+
+test('now playing: the app, title, channel and progress', async () => {
+  const media = { type: 'MEDIA_STATUS', status: [{ playerState: 'PAUSED', currentTime: 24.1, media: { duration: 1496, metadata: { title: 'Raccoons é', artist: 'Bozo' } } }] }
+  assert.deepStrictEqual(await askFakeCast({ 'receiver-0': running(), 'app-1': media }), { app: 'YouTube', state: 'PAUSED', title: 'Raccoons é', artist: 'Bozo', position: 24.1, duration: 1496 })
+})
+
+test('now playing: just the app when it plays or shares nothing, null when none is open, an error when the TV is silent', async () => {
+  assert.deepStrictEqual(await askFakeCast({ 'receiver-0': running(), 'app-1': { type: 'MEDIA_STATUS', status: [] } }), { app: 'YouTube' })
+  assert.deepStrictEqual(await askFakeCast({ 'receiver-0': running({ namespaces: [] }) }), { app: 'YouTube' })
+  assert.strictEqual(await askFakeCast({ 'receiver-0': running({ isIdleScreen: true }) }), null)
+  assert.strictEqual(await askFakeCast({ 'receiver-0': { type: 'RECEIVER_STATUS', status: {} } }), null)
+  await assert.rejects(() => askFakeCast({}), /did not answer/)
+})

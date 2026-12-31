@@ -13,7 +13,7 @@ flowchart LR
   subgraph PC[Your PC]
     Server[server.js<br/>127.0.0.1, host + origin guard]
     Rec[record.js + recorder.js]
-    Tv[tv.js]
+    Tv[tv.js + cast.js]
     Vac[vacuum.js]
     IR[irobot.js]
     Hist[history.js]
@@ -30,6 +30,7 @@ flowchart LR
   Rec --> Detect
   Rec --> Push -- web push --> Page
   Tv -- one open connection, TLS 6466 --> GTV[Google TV]
+  Tv -- what is playing: Cast, TLS 8009, read-only --> GTV
   Vac -- one connection per request --> Roomba[Each Roomba]
   Vac -- every 15 min: new cleans --> Hist
   Vac -- adding a Roomba, past cleans --> IR

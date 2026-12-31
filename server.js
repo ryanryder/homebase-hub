@@ -170,8 +170,8 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
     }
   })
 
-  // Weather and the family calendar: 404 when not set up, 502 with the reason when the outside service fails.
-  for (const [name, source] of Object.entries({ weather, calendar }))
+  // Weather, the family calendar and what the TV is playing: 404 when not set up, 502 with the reason when the outside service fails.
+  for (const [name, source] of Object.entries({ weather, calendar, 'tv/playing': tv && { get: tv.playing } }))
     app.get(`/api/${name}`, async (req, res) => {
       if (!source) return res.sendStatus(404)
       try {
