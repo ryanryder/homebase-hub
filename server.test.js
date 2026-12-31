@@ -273,7 +273,7 @@ test('vacuums: lists them, sends each command to its own robot, and adds one', a
   const vacuums = {
     names: () => ['Rosie', 'Offline'],
     get: (id) => robots[id],
-    add: async (body) => { if (!body?.ip) throw new Error('Enter the robot IP address'); added.push(body) },
+    add: async (body) => { if (!body?.email) throw new Error('Enter your iRobot email and password'); added.push(body); return { added: ['Winky'], failed: [] } },
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clips-'))
   const server = createApp(dir, [], undefined, { vacuums }).listen(0)
@@ -292,11 +292,11 @@ test('vacuums: lists them, sends each command to its own robot, and adds one', a
     assert.match((await bad.json()).error, /not allowed/)
     assert.strictEqual((await fetch(`${url}/2`)).status, 404)
     assert.strictEqual((await fetch(`${url}/2/start`, { method: 'POST' })).status, 404)
-    assert.strictEqual((await add({ ip: '192.0.2.6' })).status, 204)
-    assert.deepStrictEqual(added, [{ ip: '192.0.2.6' }])
+    assert.deepStrictEqual(await (await add({ email: 'me@example.com' })).json(), { added: ['Winky'], failed: [] })
+    assert.deepStrictEqual(added, [{ email: 'me@example.com' }])
     const refused = await add({})
     assert.strictEqual(refused.status, 502)
-    assert.match((await refused.json()).error, /IP address/)
+    assert.match((await refused.json()).error, /email and password/)
   } finally {
     server.close()
     fs.rmSync(dir, { recursive: true, force: true })

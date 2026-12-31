@@ -124,20 +124,21 @@ Ultralytics yourself. If you distribute or offer a service built on the two toge
 
 ## Roomba (optional)
 
-Get the robot's BLID and password with dorita980. With the robot on its dock, run this, then hold the HOME button for a
-few seconds until it plays a tone:
+Set the robot up in the iRobot app, then close that app. In Homebase open **Devices**, tap **Add a Roomba** and sign in
+with your iRobot account. Homebase gets each robot's local password from iRobot, finds the robots on your network, and
+saves the ones that answer in `vacuums.json` (gitignored: anyone with it can control your robot). Your iRobot email and
+password are sent to iRobot once and never saved. Signing in again updates a robot whose IP changed. The sign-in uses
+iRobot's unofficial app interface, US accounts only, so iRobot can break it; robots already added keep working.
+
+You can also put one robot in the `vacuum` section of `config.json`, the only place for the optional `favorite`. To get
+its BLID and password without an account, run this with the robot on its dock, then hold the HOME button for a few
+seconds until it plays a tone:
 
 ```sh
 npx -p dorita980 get-roomba-password <robot ip>
 ```
 
-If that does not work on your robot, `get-roomba-password-cloud` from the same package lists every robot on your iRobot
-account (`npx -p dorita980 get-roomba-password-cloud <iRobot email> <iRobot password>`).
-
-Then open **Devices**, tap **Add a Roomba** and enter the IP, BLID and password. The app connects to the robot first and
-saves it only if it answers, in `vacuums.json` (gitignored: anyone with it can control your robot). Add as many as you
-have; adding one again updates it. You can also put one robot in the `vacuum` section of `config.json`, the only place
-for the optional `favorite`. The robot accepts one local connection at a time, so the app connects only for each request.
+The robot accepts one local connection at a time, so the app connects only for each request.
 
 ## Google TV (optional)
 

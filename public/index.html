@@ -649,34 +649,42 @@
   const dayNames = (days) => (days.length === 7 ? 'Daily' : days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', '))
   const PHASES = { run: 'Cleaning', charge: 'Charging', stop: 'Stopped', stuck: 'Stuck', evac: 'Emptying bin', hmUsrDock: 'Heading home', hmMidMsn: 'Heading home', hmPostMsn: 'Heading home' }
 
-  // One panel per vacuum, then the form to add another. The page may have been redrawn by the time the list arrives:
+  // One panel per vacuum, then the form to add more. The page may have been redrawn by the time the list arrives:
   // `anchor` is this render's heading, and a render that is no longer on screen adds nothing.
   async function showVacuums(anchor) {
-    const names = await (await fetch('/api/vacuums')).json()
-    if (anchor.isConnected) view.append(...names.map((name, id) => vacuumSection(name, `/api/vacuums/${id}`)), addVacuumSection())
+    const panels = el('<div></div>')
+    const fill = async () => {
+      const names = await (await fetch('/api/vacuums')).json()
+      panels.replaceChildren(...names.map((name, id) => vacuumSection(name, `/api/vacuums/${id}`)))
+    }
+    await fill()
+    if (anchor.isConnected) view.append(panels, addVacuumSection(fill))
   }
 
-  // The robot is asked for its BLID and password once; the hub saves them only if the robot answers.
-  function addVacuumSection() {
+  // An iRobot sign-in: the hub finds the robots on the account and on this network, and saves the ones that answer.
+  function addVacuumSection(refresh) {
     const section = el('<div class="section"><h2>Add a vacuum</h2><button class="ghost">Add a Roomba</button></div>')
     section.lastChild.onclick = () => {
-      const form = el(`<form class="addform" autocomplete="off">
-        <label>IP address<input name="ip" inputmode="decimal" placeholder="192.0.2.20" required></label>
-        <label>BLID<input name="blid" autocapitalize="off" spellcheck="false" required></label>
-        <label>Password<input name="password" type="password" autocomplete="new-password" required></label>
-        <button>Connect and save</button></form>`)
-      const problem = el('<p class="note" role="status">Close the iRobot app first: the robot talks to one app at a time.</p>')
+      const form = el(`<form class="addform">
+        <label>iRobot email<input name="email" type="email" autocomplete="username" required></label>
+        <label>iRobot password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button>Find my Roombas</button></form>`)
+      const status = el('<p class="note" role="status">Use your iRobot app sign-in. It goes to iRobot once and is not saved. Close the iRobot app first: a robot talks to one app at a time.</p>')
       const button = form.querySelector('button')
       form.onsubmit = async (e) => {
         e.preventDefault()
         button.disabled = true
-        problem.textContent = 'Connecting to the robot…'
+        status.textContent = 'Signing in and looking for your robots. This can take 20 seconds…'
         const r = await fetch('/api/vacuums', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))) })
-        if (r.ok) return section.isConnected && showDevicePage()
-        problem.textContent = `Not saved: ${(await r.json()).error}. Check the details, and that the iRobot app is closed.`
+        const { error, added, failed } = await r.json()
         button.disabled = false
+        if (!r.ok) return (status.textContent = error)
+        status.textContent = [added.length && `Added ${added.join(', ')}.`, ...failed.map((f) => `Not added: ${f}.`)].filter(Boolean).join(' ') || 'No new robots on this account.'
+        if (!added.length) return
+        form.remove()
+        refresh()
       }
-      section.replaceChildren(section.firstChild, form, problem)
+      section.replaceChildren(section.firstChild, form, status)
       form.elements[0].focus()
     }
     return section

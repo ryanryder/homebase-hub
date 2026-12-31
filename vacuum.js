@@ -1,7 +1,7 @@
 const fs = require('fs')
-const net = require('net')
 const dorita980 = require('dorita980')
 const { writeAtomic } = require('./files')
+const irobot = require('./irobot')
 
 const ACTIONS = ['start', 'pause', 'resume', 'stop', 'dock', 'find']
 
@@ -64,7 +64,7 @@ function createVacuum({ blid, password, ip, firmware = 2, favorite }, Local = do
 
 // Every vacuum: the one in config.json (if any), then those added in the app, which are kept in `file` with their
 // passwords. A vacuum's id is its place in that list.
-function createVacuums(config, file, make = createVacuum) {
+function createVacuums(config, file, { make = createVacuum, signIn = irobot.signIn, findRobots = irobot.findRobots } = {}) {
   let added = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
   const all = () => (config ? [config, ...added] : added)
 
@@ -74,19 +74,32 @@ function createVacuums(config, file, make = createVacuum) {
       const settings = all().find((_, i) => String(i) === id)
       return settings && make(settings)
     },
-    // Saved only once the robot answers, so a typo never leaves a dead entry. Adding a robot again (a new IP or
-    // password) updates it in place.
-    add: async (body) => {
-      const [ip, blid, password] = ['ip', 'blid', 'password'].map((key) => String(body?.[key] ?? '').trim())
-      if (!net.isIPv4(ip)) throw new Error('Enter the robot IP address, like 192.0.2.20')
-      if (!blid || !password) throw new Error('Enter the BLID and password')
-      if (blid === config?.blid) throw new Error('This vacuum is already set up in config.json')
-      const { name } = await make({ ip, blid, password }).status()
-      const entry = { name, ip, blid, password }
-      const known = added.some((v) => v.blid === blid)
-      const next = known ? added.map((v) => (v.blid === blid ? entry : v)) : [...added, entry]
-      writeAtomic(file, JSON.stringify(next))
+    // Signs in to iRobot and adds every robot on the account that is on this network. One is saved only once it answers;
+    // signing in again (a new IP or password) updates it in place.
+    add: async ({ email, password } = {}) => {
+      const robots = (await signIn(email, password)).filter(({ blid }) => blid !== config?.blid)
+      const addresses = await findRobots()
+      const tried = await Promise.all(
+        robots.map(async (robot) => {
+          const entry = { ...robot, ip: addresses[robot.blid] }
+          try {
+            if (!entry.ip) throw new Error('Not found on this network')
+            await make(entry).status()
+            return { entry }
+          } catch (e) {
+            return { failed: `${robot.name}: ${e.message}` }
+          }
+        }),
+      )
+      const entries = tried.flatMap(({ entry }) => entry ?? [])
+      const next = [...added]
+      for (const entry of entries) {
+        const known = next.findIndex((v) => v.blid === entry.blid)
+        next.splice(known < 0 ? next.length : known, 1, entry)
+      }
+      if (entries.length) writeAtomic(file, JSON.stringify(next))
       added = next
+      return { added: entries.map(({ name }) => name), failed: tried.flatMap(({ failed }) => failed ?? []) }
     },
   }
 }

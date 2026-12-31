@@ -145,8 +145,7 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
 
   app.post('/api/vacuums', async (req, res) => {
     try {
-      await vacuums.add(req.body)
-      res.sendStatus(204)
+      res.json(await vacuums.add(req.body))
     } catch (e) {
       res.status(502).json({ error: e.message })
     }

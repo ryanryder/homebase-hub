@@ -98,47 +98,52 @@ test('gives up when the robot never answers', async () => {
   await assert.rejects(() => vacuum.status(), /did not answer/)
 })
 
-// A vacuums.json in a fresh folder, and robots that answer with their name unless their password is "wrong".
-function hub(t, config) {
+// A vacuums.json in a fresh folder, an iRobot account, and robots that answer unless their password is "wrong".
+function hub(t, config, account, addresses) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vacuums-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const file = path.join(dir, 'vacuums.json')
   const make = ({ blid, ip, password }) => ({
-    status: async () => { if (password === 'wrong') throw new Error('The vacuum did not answer'); return { name: `Robot ${blid}`, ip } },
+    status: async () => { if (password === 'wrong') throw new Error('The vacuum did not answer'); return { blid, ip } },
   })
-  return { file, open: () => createVacuums(config, file, make) }
+  const signIn = async (email, password) => { assert.deepStrictEqual([email, password], ['me@example.com', 'secret']); return account }
+  return { file, open: () => createVacuums(config, file, { make, signIn, findRobots: async () => addresses }) }
 }
+const login = { email: 'me@example.com', password: 'secret' }
 
-test('a vacuum added in the app is saved next to the one in config, and is there after a restart', async (t) => {
-  const { open } = hub(t, config)
+test('signing in adds the account\'s robots next to the one in config, and they are there after a restart', async (t) => {
+  const account = [{ blid: 'B1', name: 'Rosie', password: 'p' }, { blid: 'B2', name: 'Winky', password: 'p2' }]
+  const { file, open } = hub(t, config, account, { B1: '192.0.2.5', B2: '192.0.2.6' })
   const vacuums = open()
   assert.deepStrictEqual(vacuums.names(), ['Vacuum'])
-  await vacuums.add({ ip: ' 192.0.2.6 ', blid: ' B2 ', password: ' p2 ' })
+  assert.deepStrictEqual(await vacuums.add(login), { added: ['Winky'], failed: [] })
   for (const v of [vacuums, open()]) {
-    assert.deepStrictEqual(v.names(), ['Vacuum', 'Robot B2'])
-    assert.strictEqual((await v.get('0').status()).name, 'Robot B1')
-    assert.deepStrictEqual(await v.get('1').status(), { name: 'Robot B2', ip: '192.0.2.6' })
+    assert.deepStrictEqual(v.names(), ['Vacuum', 'Winky'])
+    assert.deepStrictEqual(await v.get('0').status(), { blid: 'B1', ip: '192.0.2.5' })
+    assert.deepStrictEqual(await v.get('1').status(), { blid: 'B2', ip: '192.0.2.6' })
     assert.strictEqual(v.get('2'), undefined)
     assert.strictEqual(v.get('length'), undefined)
   }
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /secret|me@example/)
 })
 
-test('adding the same robot again updates it in place', async (t) => {
-  const vacuums = hub(t).open()
-  await vacuums.add({ ip: '192.0.2.6', blid: 'B2', password: 'p' })
-  await vacuums.add({ ip: '192.0.2.7', blid: 'B3', password: 'p' })
-  await vacuums.add({ ip: '192.0.2.8', blid: 'B2', password: 'p' })
-  assert.deepStrictEqual(vacuums.names(), ['Robot B2', 'Robot B3'])
+test('signing in again updates a robot in place', async (t) => {
+  const account = [{ blid: 'B2', name: 'Winky', password: 'p' }, { blid: 'B3', name: 'Tilly', password: 'p' }]
+  const addresses = { B2: '192.0.2.6', B3: '192.0.2.7' }
+  const vacuums = hub(t, undefined, account, addresses).open()
+  await vacuums.add(login)
+  addresses.B2 = '192.0.2.8'
+  await vacuums.add(login)
+  assert.deepStrictEqual(vacuums.names(), ['Winky', 'Tilly'])
   assert.strictEqual((await vacuums.get('0').status()).ip, '192.0.2.8')
 })
 
-test('a vacuum that does not answer, is incomplete, or is already in config is not saved', async (t) => {
-  const { file, open } = hub(t, config)
-  const vacuums = open()
-  await assert.rejects(() => vacuums.add({ ip: '192.0.2.6', blid: 'B2', password: 'wrong' }), /did not answer/)
-  await assert.rejects(() => vacuums.add({ ip: 'example.com', blid: 'B2', password: 'p' }), /IP address/)
-  await assert.rejects(() => vacuums.add({ ip: '192.0.2.6', blid: 'B2' }), /BLID and password/)
-  await assert.rejects(() => vacuums.add(), /IP address/)
-  await assert.rejects(() => vacuums.add({ ip: '192.0.2.6', blid: 'B1', password: 'p' }), /config\.json/)
+test('a robot that is not on the network or does not answer is reported, not saved', async (t) => {
+  const account = [{ blid: 'B2', name: 'Winky', password: 'wrong' }, { blid: 'B3', name: 'Tilly', password: 'p' }]
+  const { file, open } = hub(t, config, account, { B2: '192.0.2.6' })
+  assert.deepStrictEqual(await open().add(login), {
+    added: [],
+    failed: ['Winky: The vacuum did not answer', 'Tilly: Not found on this network'],
+  })
   assert.strictEqual(fs.existsSync(file), false)
 })
