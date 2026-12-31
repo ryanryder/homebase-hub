@@ -3,6 +3,7 @@ const assert = require('node:assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { createHistory } = require('./history')
 const { createVacuum, createVacuums } = require('./vacuum')
 
 // A stand-in for dorita980.Local: connects on the next tick and records what was asked of it.
@@ -29,7 +30,11 @@ const FULL = {
   batPct: 87,
   bin: { present: true, full: false },
   signal: { rssi: -56 },
-  cleanMissionStatus: { phase: 'run', cycle: 'quick', mssnM: 12, mssnStrtTm: 1793000000, initiator: 'schedule', error: 0, nMssn: 997 },
+  bbmssn: { nMssnOk: 562, nMssnF: 329, nMssnC: 123 },
+  bbpause: { pauses: [46, 46, 0, 18] },
+  runtimeStats: { hr: 841, min: 47, sqft: 1812 },
+  batInfo: { cCount: 734 },
+  cleanMissionStatus: { phase: 'run', cycle: 'quick', mssnM: 0, mssnStrtTm: 1793000000, initiator: 'schedule', error: 0, nMssn: 997 },
   bbrun: { nEvacs: 1033, nStuck: 385, nOpticalDD: 12, nPiezoDD: 3 },
   cleanSchedule2: [
     { enabled: true, start: { day: [1, 3], hour: 8, min: 30 } },
@@ -47,10 +52,12 @@ test('status reads the robot state, then disconnects', async () => {
     phase: 'run',
     bin: { present: true, full: false },
     signal: -56,
-    mission: { minutes: 12, startedAt: 1793000000, initiator: 'schedule', cycle: 'quick' },
+    mission: { startedAt: 1793000000, initiator: 'schedule', cycle: 'quick' },
     error: 0,
     schedule: [{ days: [1, 3], hour: 8, min: 30 }],
-    lifetime: { missions: 997, dockEmpties: 1033, stuck: 385, dirtDetections: 15 },
+    cleans: { finished: 562, failed: 329, cancelled: 123 },
+    problems: [46, 46, 18],
+    lifetime: { minutes: 50507, area: 181200, batteryCycles: 734, dockEmpties: 1033, stuck: 385, dirtDetections: 15 },
     mapsSaved: 2,
     favorite: false,
   })
@@ -65,6 +72,21 @@ test('status copes with a robot that reports only the basics', async () => {
   assert.strictEqual(status.phase, 'charge')
   assert.deepStrictEqual(status.schedule, [])
   assert.strictEqual(status.mapsSaved, 0)
+})
+
+test('an older robot keeps its run time and schedule in other fields', async () => {
+  const older = {
+    batPct: 50,
+    cleanMissionStatus: { phase: 'charge' },
+    bbrun: { hr: 615, min: 25, sqft: 0 },
+    cleanSchedule: { cycle: ['start', 'none', 'start', 'none', 'start', 'none', 'start'], h: [12, 12, 18, 12, 18, 12, 12], m: [0, 0, 0, 0, 0, 0, 0] },
+  }
+  const status = await createVacuum(config, fakeLocal(older, [])).status()
+  assert.strictEqual(status.lifetime.minutes, 36925)
+  assert.deepStrictEqual(status.schedule, [
+    { days: [0, 6], hour: 12, min: 0 },
+    { days: [2, 4], hour: 18, min: 0 },
+  ])
 })
 
 test('commands run once and disconnect', async () => {
@@ -99,15 +121,16 @@ test('gives up when the robot never answers', async () => {
 })
 
 // A vacuums.json in a fresh folder, an iRobot account, and robots that answer unless their password is "wrong".
-function hub(t, config, account, addresses) {
+function hub(t, config, robots, addresses, pastCleans = async () => []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vacuums-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const file = path.join(dir, 'vacuums.json')
   const make = ({ blid, ip, password }) => ({
-    status: async () => { if (password === 'wrong') throw new Error('The vacuum did not answer'); return { blid, ip } },
+    status: async () => { if (password === 'wrong') throw new Error('The vacuum did not answer'); return { blid, ip, cleans: { finished: 1, failed: 0, cancelled: 0 } } },
   })
-  const signIn = async (email, password) => { assert.deepStrictEqual([email, password], ['me@example.com', 'secret']); return account }
-  return { file, open: () => createVacuums(config, file, { make, signIn, findRobots: async () => addresses }) }
+  const signIn = async (email, password) => { assert.deepStrictEqual([email, password], ['me@example.com', 'secret']); return { robots, pastCleans } }
+  const history = createHistory(path.join(dir, 'history.json'))
+  return { file, history, open: () => createVacuums(config, file, history, { make, signIn, findRobots: async () => addresses }) }
 }
 const login = { email: 'me@example.com', password: 'secret' }
 
@@ -116,11 +139,11 @@ test('signing in adds the account\'s robots next to the one in config, and they 
   const { file, open } = hub(t, config, account, { B1: '192.0.2.5', B2: '192.0.2.6' })
   const vacuums = open()
   assert.deepStrictEqual(vacuums.names(), ['Vacuum'])
-  assert.deepStrictEqual(await vacuums.add(login), { added: ['Winky'], failed: [] })
+  assert.deepStrictEqual(await vacuums.add(login), { added: ['Winky'], imported: 0, failed: [] })
   for (const v of [vacuums, open()]) {
     assert.deepStrictEqual(v.names(), ['Vacuum', 'Winky'])
-    assert.deepStrictEqual(await v.get('0').status(), { blid: 'B1', ip: '192.0.2.5' })
-    assert.deepStrictEqual(await v.get('1').status(), { blid: 'B2', ip: '192.0.2.6' })
+    assert.strictEqual((await v.get('0').status()).ip, '192.0.2.5')
+    assert.strictEqual((await v.get('1').status()).ip, '192.0.2.6')
     assert.strictEqual(v.get('2'), undefined)
     assert.strictEqual(v.get('length'), undefined)
   }
@@ -143,7 +166,32 @@ test('a robot that is not on the network or does not answer is reported, not sav
   const { file, open } = hub(t, config, account, { B2: '192.0.2.6' })
   assert.deepStrictEqual(await open().add(login), {
     added: [],
+    imported: 0,
     failed: ['Winky: The vacuum did not answer', 'Tilly: Not found on this network'],
   })
   assert.strictEqual(fs.existsSync(file), false)
+})
+
+test('signing in brings in past cleans for every robot that is set up, the one in config included', async (t) => {
+  const robots = [{ blid: 'B1', name: 'Rosie', password: 'p' }, { blid: 'B2', name: 'Winky', password: 'p' }, { blid: 'B3', name: 'Tilly', password: 'wrong' }]
+  const past = { B1: [{ at: 1, outcome: 'finished' }, { at: 2, outcome: 'failed' }] }
+  const pastCleans = async (blid) => { if (!past[blid]) throw new Error('Forbidden'); return past[blid] }
+  const vacuums = hub(t, config, robots, { B1: '192.0.2.5', B2: '192.0.2.6', B3: '192.0.2.7' }, pastCleans).open()
+  assert.deepStrictEqual(await vacuums.add(login), {
+    added: ['Winky'],
+    imported: 2,
+    failed: ['Tilly: The vacuum did not answer', 'Winky past cleans: Forbidden'],
+  })
+  assert.deepStrictEqual(vacuums.get('0').cleans(), past.B1)
+  assert.deepStrictEqual(vacuums.get('1').cleans(), [])
+})
+
+test('a check logs new cleans, and one robot not answering does not stop the others', async (t) => {
+  const { history, open } = hub(t, { ...config, password: 'wrong' }, [{ blid: 'B2', name: 'Winky', password: 'p' }], { B2: '192.0.2.6' })
+  const vacuums = open()
+  await vacuums.add(login)
+  history.record('B2', { finished: 0, failed: 0, cancelled: 0 }, 1)
+  await vacuums.check()
+  assert.deepStrictEqual(history.of('B1'), [])
+  assert.deepStrictEqual(history.of('B2').map((c) => c.outcome), ['finished'])
 })

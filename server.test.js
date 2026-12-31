@@ -268,6 +268,7 @@ test('vacuums: lists them, sends each command to its own robot, and adds one', a
   const robot = (name) => ({
     status: async () => { if (name === 'Offline') throw new Error('The vacuum did not answer'); return { name, battery: 80 } },
     command: async (action) => { if (action === 'bad') throw new Error('bad is not allowed'); commands.push([name, action]) },
+    cleans: () => [{ at: 1, outcome: 'finished' }],
   })
   const robots = { 0: robot('Rosie'), 1: robot('Offline') }
   const vacuums = {
@@ -282,6 +283,7 @@ test('vacuums: lists them, sends each command to its own robot, and adds one', a
   try {
     assert.deepStrictEqual(await (await fetch(url)).json(), ['Rosie', 'Offline'])
     assert.deepStrictEqual(await (await fetch(`${url}/0`)).json(), { name: 'Rosie', battery: 80 })
+    assert.deepStrictEqual(await (await fetch(`${url}/1/cleans`)).json(), [{ at: 1, outcome: 'finished' }])
     const offline = await fetch(`${url}/1`)
     assert.strictEqual(offline.status, 502)
     assert.match((await offline.json()).error, /did not answer/)

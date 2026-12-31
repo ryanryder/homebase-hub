@@ -124,10 +124,11 @@ Ultralytics yourself. If you distribute or offer a service built on the two toge
 
 ## Roomba (optional)
 
-Set the robot up in the iRobot app, then close that app. In Homebase open **Devices**, tap **Add a Roomba** and sign in
-with your iRobot account. Homebase gets each robot's local password from iRobot, finds the robots on your network, and
-saves the ones that answer in `vacuums.json` (gitignored: anyone with it can control your robot). Your iRobot email and
-password are sent to iRobot once and never saved. Signing in again updates a robot whose IP changed. The sign-in uses
+Set the robot up in the iRobot app, then close that app. In Homebase open **Devices**, tap **Sign in to iRobot** and
+use your iRobot account. Homebase gets each robot's local password from iRobot, finds the robots on your network, and
+saves the ones that answer in `vacuums.json` (gitignored: anyone with it can control your robot). It also brings
+in each robot's past cleans. Your iRobot email and password are sent to iRobot once and never saved. Signing in again
+updates a robot whose IP changed. The sign-in uses
 iRobot's unofficial app interface, US accounts only, so iRobot can break it; robots already added keep working.
 
 You can also put one robot in the `vacuum` section of `config.json`, the only place for the optional `favorite`. To get
@@ -139,6 +140,9 @@ npx -p dorita980 get-roomba-password <robot ip>
 ```
 
 The robot accepts one local connection at a time, so the app connects only for each request.
+
+**Cleaning stats:** every 15 minutes Homebase reads each robot's totals and logs new cleans as finished, failed or
+cancelled in `vacuum-history.json` (gitignored). Devices shows the totals and the last 12 weeks.
 
 ## Google TV (optional)
 

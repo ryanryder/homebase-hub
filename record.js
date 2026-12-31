@@ -4,6 +4,7 @@ const path = require('path')
 const { createApp } = require('./server')
 const { createPush } = require('./push')
 const { analyzeClip } = require('./tags')
+const { createHistory } = require('./history')
 const { createVacuums } = require('./vacuum')
 const { createTv } = require('./tv')
 const { createWeather } = require('./weather')
@@ -40,7 +41,9 @@ async function main() {
   console.log(`Watching: ${cameras.map((c) => c.name).join(', ')}`)
   const push = createPush(path.join(__dirname, 'push.json'), host)
   // The vacuum section ({ blid, password, ip }) is one vacuum; more can be added on the Devices page, kept in vacuums.json.
-  const vacuums = createVacuums(vacuumConfig, path.join(__dirname, 'vacuums.json'))
+  const vacuums = createVacuums(vacuumConfig, path.join(__dirname, 'vacuums.json'), createHistory(path.join(__dirname, 'vacuum-history.json')))
+  vacuums.check()
+  setInterval(vacuums.check, 15 * 60 * 1000)
   // A tv section ({ host, apps? }) turns on the TV remote. Pairing writes its certificate to tv.json.
   const tv = tvConfig && createTv(tvConfig, path.join(__dirname, 'tv.json'), await import('@kud/androidtv-remote'))
   // A ZIP set from the weather card is kept in weather.json and wins over config's latitude/longitude.

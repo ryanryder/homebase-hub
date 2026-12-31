@@ -165,6 +165,16 @@
   .remote .round { width: 64px; height: 64px; }
   .pad .ok { background: var(--accent); color: var(--accent-fg); font-size: 1.05rem; }
   .remote svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .weeks { --finished: #3987e5; --failed: #d95926; --cancelled: #8a93a6; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+  .weeks p { margin: 0 0 10px; color: var(--muted); font-size: 0.85rem; }
+  .weeks .key { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .weeks .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); }
+  .weeks .plot { display: flex; height: 140px; border-bottom: 1px solid var(--line); }
+  .weeks button { flex: 1; min-inline-size: 0; height: 100%; padding: 0; border: 0; border-radius: 6px 6px 0 0; background: none; box-shadow: none; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+  .weeks button[aria-pressed="true"] { background: var(--surface-2); }
+  .weeks i { width: min(24px, 70%); background: var(--c); }
+  .weeks i:first-child { border-radius: 4px 4px 0 0; }
+  .weeks .ends { display: flex; justify-content: space-between; margin: 6px 0 0; }
   .addform { display: grid; gap: 12px; max-width: 420px; }
   .addform label { display: grid; gap: 4px; }
   .addform input { font: inherit; min-width: 0; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; background: var(--surface); color: var(--fg); }
@@ -662,26 +672,27 @@
     if (anchor.isConnected) view.append(panels, addVacuumSection(fill))
   }
 
-  // An iRobot sign-in: the hub finds the robots on the account and on this network, and saves the ones that answer.
+  // An iRobot sign-in: the hub finds the robots on the account and on this network, saves the ones that answer, and brings
+  // in the past cleans of every robot that is set up.
   function addVacuumSection(refresh) {
-    const section = el('<div class="section"><h2>Add a vacuum</h2><button class="ghost">Add a Roomba</button></div>')
+    const section = el('<div class="section"><h2>Add a vacuum or past cleans</h2><button class="ghost">Sign in to iRobot</button></div>')
     section.lastChild.onclick = () => {
       const form = el(`<form class="addform">
         <label>iRobot email<input name="email" type="email" autocomplete="username" required></label>
         <label>iRobot password<input name="password" type="password" autocomplete="current-password" required></label>
-        <button>Find my Roombas</button></form>`)
-      const status = el('<p class="note" role="status">Use your iRobot app sign-in. It goes to iRobot once and is not saved. Close the iRobot app first: a robot talks to one app at a time.</p>')
+        <button>Sign in</button></form>`)
+      const status = el('<p class="note" role="status">Finds your Roombas and brings in their past cleans. Use your iRobot app sign-in: it goes to iRobot once and is not saved. Close the iRobot app first: a robot talks to one app at a time.</p>')
       const button = form.querySelector('button')
       form.onsubmit = async (e) => {
         e.preventDefault()
         button.disabled = true
         status.textContent = 'Signing in and looking for your robots. This can take 20 seconds…'
         const r = await fetch('/api/vacuums', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))) })
-        const { error, added, failed } = await r.json()
+        const { error, added, imported, failed } = await r.json()
         button.disabled = false
         if (!r.ok) return (status.textContent = error)
-        status.textContent = [added.length && `Added ${added.join(', ')}.`, ...failed.map((f) => `Not added: ${f}.`)].filter(Boolean).join(' ') || 'No new robots on this account.'
-        if (!added.length) return
+        status.textContent = [added.length && `Added ${added.join(', ')}.`, imported && `Brought in ${imported} past cleans.`, ...failed.map((f) => `Did not work: ${f}.`)].filter(Boolean).join(' ') || 'Nothing new on this account.'
+        if (!added.length && !imported) return
         form.remove()
         refresh()
       }
@@ -691,13 +702,52 @@
     return section
   }
 
+  // iRobot's names for the codes a robot stops with.
+  const PROBLEMS = { 1: 'Wheel off floor', 2: 'Brushes stuck', 3: 'Wheel off floor', 4: 'Wheel stuck', 5: 'Wheel stuck', 6: 'Stuck near a cliff', 8: 'Bin error', 9: 'Bumper stuck', 13: 'Wheels off floor', 14: 'Bin missing', 16: 'Bumped', 17: 'Path blocked', 18: 'Docking issue', 19: 'Undocking issue', 20: 'Docking issue', 36: 'Bin full', 46: 'Low battery', 48: 'Path blocked' }
+
+  // Cleans per week for the last 12 weeks, stacked by how they ended. Point at, focus or tap a week to read it.
+  function weeksChart(cleans) {
+    const OUTCOMES = ['cancelled', 'failed', 'finished']
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    start.setDate(start.getDate() - start.getDay() - 7 * 11)
+    const weeks = Array.from({ length: 12 }, (_, i) => {
+      const from = new Date(start)
+      from.setDate(from.getDate() + 7 * i)
+      return { from, finished: 0, failed: 0, cancelled: 0 }
+    })
+    const recent = cleans.filter((c) => c.at >= start)
+    if (!recent.length) return note('No cleans logged in the last 12 weeks. Each one is added here as it ends; sign in to iRobot below to bring in past ones.')
+    for (const { at, outcome } of recent) weeks.findLast((w) => at >= w.from)[outcome]++
+    const total = (w) => w.finished + w.failed + w.cancelled
+    const most = Math.max(...weeks.map(total))
+    const day = (date) => date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+    const chart = el('<div class="weeks"><p class="key"><span style="--c: var(--finished)">Finished</span><span style="--c: var(--failed)">Failed</span><span style="--c: var(--cancelled)">Cancelled</span></p><p class="readout" role="status"></p><div class="plot"></div><p class="ends"><span></span><span>This week</span></p></div>')
+    text(chart, '.ends span', day(start))
+    const bars = weeks.map((w) => {
+      const b = el('<button type="button"></button>')
+      const label = `Week of ${day(w.from)}: ${w.finished} finished, ${w.failed} failed, ${w.cancelled} cancelled`
+      b.setAttribute('aria-label', label)
+      for (const outcome of OUTCOMES) if (w[outcome]) b.append(el(`<i style="--c: var(--${outcome}); height: ${(w[outcome] / most) * 90}%"></i>`))
+      const show = () => {
+        for (const other of bars) other.setAttribute('aria-pressed', other === b)
+        text(chart, '.readout', label)
+      }
+      b.onpointerenter = b.onfocus = b.onclick = show
+      return b
+    })
+    chart.querySelector('.plot').append(...bars)
+    bars.at(-1).onclick()
+    return chart
+  }
+
   function vacuumSection(name, url) {
     const section = el('<div class="section"><h2></h2><p class="empty">Loading…</p></div>')
     const title = section.firstChild
     title.textContent = name
     // Fetch first and swap the whole panel in one step, so it never flashes empty while the robot answers.
     const draw = async () => {
-      const r = await fetch(url)
+      const [r, past] = await Promise.all([fetch(url), fetch(`${url}/cleans`).then((p) => p.json())])
       const v = await r.json()
       if (!r.ok) return section.replaceChildren(title, note(`Could not reach the vacuum: ${v.error}. The robot only talks to one app at a time, so close the iRobot app and reload.`))
       const facts = (rows) => {
@@ -716,18 +766,27 @@
         ['Status', PHASES[v.phase] || v.phase],
         ['Battery', `${v.battery}%`],
         ['Bin', !v.bin ? 'Unknown' : !v.bin.present ? 'Missing' : v.bin.full ? 'Full, empty it' : 'OK'],
-        ...(cleaning ? [['This clean', `${v.mission.minutes} min, started ${new Date(v.mission.startedAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${STARTERS[v.mission.initiator] || v.mission.initiator}`]] : []),
+        ...(cleaning ? [['This clean', `${Math.round((Date.now() / 1000 - v.mission.startedAt) / 60)} min, started ${new Date(v.mission.startedAt * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${STARTERS[v.mission.initiator] || v.mission.initiator}`]] : []),
         ...(v.error ? [['Problem', `Error ${v.error}. Check the robot or the iRobot app.`]] : []),
         ['Schedule', v.schedule.length ? v.schedule.map((s) => `${dayNames(s.days)} at ${new Date(0, 0, 0, s.hour, s.min).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`).join('; ') : 'Off'],
         ['Wi-Fi signal', v.signal === undefined ? 'Unknown' : `${v.signal} dBm`],
       ]
-      const lifetime = [
-        ['Cleans so far', v.lifetime.missions],
-        ['Times it got stuck', v.lifetime.stuck],
+      const { finished, failed, cancelled } = v.cleans
+      const all = finished + failed + cancelled
+      const share = (n) => `${Math.round((n / all) * 100)}% (${n.toLocaleString()} of ${all.toLocaleString()})`
+      const counts = {}
+      for (const code of v.problems) counts[PROBLEMS[code] ?? `Error ${code}`] = (counts[PROBLEMS[code] ?? `Error ${code}`] ?? 0) + 1
+      // Robots leave out, or report as 0, what they do not measure; those rows are left out.
+      const stats = [
+        ...(all ? [['Finished', share(finished)], ['Failed, needed help', share(failed)], ['Cancelled', cancelled && share(cancelled)], ['Stuck per 100 cleans', Math.round((v.lifetime.stuck / all) * 100)], ['Average clean', `${Math.round(v.lifetime.minutes / all)} min`]] : []),
+        ['Last problems', Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([what, n]) => `${what} ×${n}`).join(', ')],
+        ['Total run time', `${Math.round(v.lifetime.minutes / 60).toLocaleString()} hours`],
+        ['Area cleaned', v.lifetime.area && `${v.lifetime.area.toLocaleString()} sq ft`],
+        ['Battery charge cycles', v.lifetime.batteryCycles],
         ['Dock bin empties', v.lifetime.dockEmpties],
         ['Dirt detections', v.lifetime.dirtDetections],
         ['Maps saved', v.mapsSaved],
-      ]
+      ].filter(([, value]) => value)
       const actions = el('<div class="actions"></div>')
       const problem = el('<p class="note"></p>')
       for (const [label, action] of [...(v.favorite ? [['Favorite', 'favorite']] : []), ['Start', 'start'], ['Pause', 'pause'], ['Resume', 'resume'], ['Dock', 'dock'], ['Find', 'find']]) {
@@ -746,7 +805,7 @@
         }
         actions.append(b)
       }
-      section.replaceChildren(title, facts(live), actions, problem, el('<h3>Lifetime</h3>'), facts(lifetime))
+      section.replaceChildren(title, facts(live), actions, problem, el('<h3>Cleaning stats</h3>'), weeksChart(past), facts(stats))
     }
     draw()
     return section

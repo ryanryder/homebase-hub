@@ -159,6 +159,8 @@ function createApp(clipsDir, cameras, push, { host, liveIdleMs = 30000, wakeMs =
     }
   })
 
+  app.get('/api/vacuums/:vacuum/cleans', (req, res) => res.json(req.vacuum.cleans()))
+
   app.post('/api/vacuums/:vacuum/:action', async (req, res) => {
     try {
       await req.vacuum.command(req.params.action)
